@@ -105,11 +105,11 @@ class ReferenceSource(ReferenceModel):
 
 
 class TaskMasterSnapshot(ReferenceModel):
-    """Versioned active US TaskMaster snapshot for Demo V2."""
+    """Versioned active, single-catalog TaskMaster snapshot for Demo V2."""
 
     schema_version: Literal["2.0-task-master"] = "2.0-task-master"
     snapshot_id: str = Field(min_length=1)
-    region_code: Literal["US"] = "US"
+    region_code: Literal["US", "CA"] = "US"
     source: ReferenceSource
     total_source_rows: int = Field(ge=1)
     active_task_count: int = Field(ge=1)

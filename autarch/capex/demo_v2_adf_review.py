@@ -52,6 +52,7 @@ class AdfReviewEnvelope(NormalizationModel):
     llm_calls_attempted: int = Field(ge=0)
     policy_snapshots: dict[str, DemoPolicySnapshot]
     active_task_codes: list[str]
+    active_task_catalogs: dict[str, list[str]] = Field(default_factory=dict)
     active_asset_class_codes: list[str] = Field(default_factory=list)
     source_manifest: IntakeManifest
 
@@ -102,6 +103,7 @@ def build_adf_review(
     extraction_documents: Mapping[str, dict] | None = None,
     policies: Mapping[str, DemoPolicySnapshot] | None = None,
     asset_class_codes: Sequence[str] = (),
+    canadian_catalogs: Mapping[str, TaskMasterSnapshot] | None = None,
 ) -> dict:
     sources = {
         package_id: source for source in intake.sources for package_id in source.package_ids
@@ -161,6 +163,10 @@ def build_adf_review(
             ).items()
         },
         "activeTaskCodes": [task.task_code for task in master.tasks],
+        "activeTaskCatalogs": {
+            catalog: [task.task_code for task in snapshot.tasks]
+            for catalog, snapshot in (canadian_catalogs or {}).items()
+        },
         "activeAssetClassCodes": list(asset_class_codes),
         "sourceManifest": intake.model_dump(mode="json", by_alias=True),
     }

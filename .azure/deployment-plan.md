@@ -1,5 +1,629 @@
 # CapEx Demo V2 Direct Batch Deployment Plan
 
+## November 23 regional E2E and HTML continuation (validation proof recorded)
+
+> **Current status:** Deployed cj24; successful E2E SQL/source/HTML and browser verification; Finance review required
+
+The current image, 323 tests, source/model probes and official validation pass.
+The administrator loaded the missing original prep.Invoice header using
+`sql/admin/load_capex_nuvolo_source_invoice_header.sql`; no new tables.
+Independent worker assertions confirm all source header fields and workorder
+7260914. Fresh SQL-ready run `cbe2501e-f162-4c4b-8c73-718c8ac31bd3` succeeds.
+Independent SQL/source/HTML readback and fourteen actual-browser filter cases
+pass. The report contains unapproved suggestions: seven lines await
+classification; Nuvolo fridge-related accounting nature also requires Finance
+confirmation. Potential bundling is not a confirmed financial group.
+
+The current code adds original supporting-PO recognition without changing
+invoice/allocation identities, separates potential categories from confirmed
+financial groups, preserves regional boundaries, clarifies HTML count/scope
+labels, and tightens source-grounded nature guidance. The 323-test targeted
+selection passes; the corrected persisted E2E report remains pending on the
+source-header prerequisite above. Original source readback confirms Gilbarco 20294:
+LT 2 is EUR 2,157, matching the PDF; LT 1 of 16,123.79 was incorrectly paired
+with EUR. Normalization now selects the populated invoice-currency amount and
+preserves both original values. A uniquely matched original-PDF/ledger record
+is supporting evidence, not a duplicate invoice charge. Source probes verify
+60 original files, 16 packages, 27 lines and 8 exclusions. The existing cj1v report remains historical
+and its missed Nuvolo flag is a known defect, not verified business truth.
+
+The cj1w run `11ccc243-6ec6-4f0b-930b-3c6329a80b46` failed before SQL
+persistence/final HTML: GPT-5.1 selected task `2119.10` outside the retrieved
+per-line candidates for invoice 26322. The new candidate preserves and marks
+the rejected raw response, allows exactly one source-grounded correction with
+the identical candidates, and still rejects a second invalid response. Provider
+failures are not handled as validation corrections. The 198-test task/ADF/
+policy/asset-class selection passes, including recovery and permanent rejection.
+Fresh build, official validation, deployment and completed live readback remain
+required. Historical cj1w validation below does not cover this new candidate.
+
+The fresh build attempt failed before ACR returned a run ID: Azure denied
+`Microsoft.ContainerRegistry/registries/listBuildSourceUploadUrl/action` on
+`cictaicusacr`. Subscription/tenant sign-in is valid; direct/inherited role
+readback returned no assignments for the current account at that scope.
+No identity, network, permission or saved-job change was attempted. Restore
+the account's approved registry-build access before rebuilding and validating;
+do not rerun the known-failing deployed image as if it contained the correction.
+The affected runtime/report selection passes 304 tests. All 119 candidate
+source/staging hashes matched before the denied upload. Build evidence is
+`adf-20261123T231140Z-cc612adb`; no candidate image or completed corrected E2E
+exists. No SQL schema changes are introduced by this correction.
+
+The authorization blocker above is resolved using a separate, user-signed-in
+CLI configuration; no Azure permission or network change was made. Build
+`cj1x` succeeded with immutable digest
+`d061824440ffd7aadb243fb761e095bad84f6f31986887bb7963c2ab677ef533`.
+All 119 current/staged source hashes match; packaged hashes, private source
+probe and official fresh-image validation are required before deployment.
+
+All validation checks pass for cj1x only when:
+- [x] Core Validation (CLI, auth, build, ARM validate, structured what-if).
+- [x] Optional Bicep lint passes.
+- [x] Azure Policy Validation and unchanged resource scope reviewed.
+- [x] Current/staged/packaged hashes: all 119 source files match.
+- [x] Fresh private source probe and static identity requirements pass.
+
+## 7. Validation Proof — cj1x (November 24 UTC / November 23 Eastern, 2026)
+
+- Build `cj1x` succeeded; digest
+  `d061824440ffd7aadb243fb761e095bad84f6f31986887bb7963c2ab677ef533`.
+  Current/staged/packaged bytes match for all 119 files. Evidence:
+  `adf-20261124T001958Z-60113cb3`.
+- Official `validate-deployment.ps1 -Scope group` passes CLI/auth/Bicep build,
+  ARM validation and what-if using the fresh digest-only parameter file.
+  Optional Bicep lint passes. The structured `--no-pretty-print` preview
+  modifies exactly one existing pipeline, with no creates/deletes, saved-job,
+  network, identity or RBAC change. Proof: `regional-cj1x-core-validation.log`,
+  `regional-cj1x-bicep-lint.log`, `regional-cj1x-what-if.json`.
+- Authoritative CLI policy readback finds seven subscription assignments and
+  no resource-group assignments. Allowed locations include `centralus`;
+  all five required tag names remain on the unchanged existing resource group.
+  ARM validation passes the applicable enforced policies. Azure extension
+  authentication is separate; this proof uses the correct Circle K CLI
+  identity, not the unrelated extension identity.
+- Static role verification: **Verified**. The pipeline uses the existing
+  UAMI credential; the worker override retains its existing UAMI client ID
+  and resource requirements. No role assignments are added. Live readback
+  retains resource-scoped AcrPull, landing Blob Data Contributor, Cognitive
+  Services OpenAI User and Container Apps Jobs Contributor.
+- Fresh source-only probe `capex-task-determination-proof-gz2i0w9` succeeds:
+  60 original file hashes, 16 packages, 27 lines, 8 exclusions; regions are
+  Europe 8, Canada 4, US 4 packages. Nuvolo 001413 resolves work order 7260914.
+  Gilbarco 20294 is EUR 2,157 once, with its original ledger retained.
+  The probe makes no model calls, SQL writes or Blob writes.
+- The 304-test affected runtime/report selection passes, including bounded
+  task correction/permanent rejection and HTML behavior. Actual final category
+  semantics, SQL persistence and corrected HTML still require a successful
+  fresh live run; validation is not finance approval.
+- Pipeline-only deployment `capex-existing-demo-cj1x` succeeds. Actual published
+  readback confirms the immutable digest and `processInvoices=false` default;
+  required existing worker grants remain present. Approved processing run
+  `aa6c301a-6352-4d14-8cc9-e53c87aafed7` is in progress. No final SQL/report
+  success is claimed until its independent readback passes.
+
+The cj1x run above failed before final SQL/report publication. Its category
+response first copied two package identities incorrectly; the retry corrected
+them but changed invoice 13723's original `ÉCRAN` into a control-character
+quotation. The next candidate sends readable Unicode to SQL decision prompts,
+places each exact source description next to its line constraints, and returns
+identity/source-specific validation feedback. It does not repair model quotes,
+change accounting, widen categories or weaken exact source matching.
+All 308 affected tests pass, including corrected/repeated-invalid identity and
+Unicode quotation responses. A fresh immutable image and official validation
+are required; the cj1x proof is historical for these subsequent edits.
+
+All validation checks pass for the category-source candidate only when:
+- [x] Core Validation (CLI, auth, build, ARM validate, structured what-if).
+- [x] Optional Bicep lint passes.
+- [x] Azure Policy Validation and unchanged resource scope reviewed.
+- [x] Current/staged/packaged hashes: all 119 source files match.
+- [x] Fresh private source/category probe and static identity requirements pass.
+
+## 7. Validation Proof — cj1y (November 24 UTC / November 23 Eastern, 2026)
+
+- Build `cj1y` succeeds with digest
+  `e6fe0adff2b58a3cced076c44addebd26f62319f7fb0fff8e13efe14ce6a05f6`;
+  all 119 current/staged/packaged hashes match. Build proof directory:
+  `adf-20261124T011236Z-9a2bacec`. All 308 affected runtime/report tests pass.
+- Official core helper passes CLI/auth/build/ARM validate/what-if with the
+  new digest parameter file. Bicep lint passes. Structured what-if again
+  confirms exactly one existing pipeline Modify and no creates/deletes,
+  saved-job, network, identity or RBAC change. Logs are `regional-cj1y-*`.
+- Fresh authoritative policy review finds seven subscription assignments;
+  `centralus` remains allowed. Existing location and five required tag names
+  are unchanged. ARM policy validation passes.
+- Static role verification: **Verified**. Existing pipeline credential and
+  worker UAMI relationships are unchanged. No grants are declared or changed;
+  last live readback retains resource-scoped AcrPull, landing Blob Data
+  Contributor, OpenAI User and Jobs Contributor. Post-deploy readback follows.
+- Fresh source-only execution `capex-task-determination-proof-disroag`
+  verifies 60 original hashes, 16 packages, 27 lines, 8 exclusions, the Nuvolo
+  supporting PO/work order and reconciled EUR 2,157 Gilbarco invoice.
+- Fresh real-model category replay `capex-task-determination-proof-ii4afzb`
+  validates all 27 original identities/quotations in one call with no rejected
+  response. It reads the preserved failed-run evidence and current SQL catalog,
+  makes no SQL/Blob writes and remains explicitly an unpersisted partial replay,
+  not a completed E2E result. Its initial helper attempt failed because the
+  failed category run has no final `result.json`; the corrected helper uses
+  the preserved audited stage inputs, not an invented completed result.
+- Full fresh processing and final SQL/HTML verification remain required.
+- Pipeline-only deployment `capex-existing-demo-cj1y` succeeds; published
+  digest, `processInvoices=false` default and existing worker grants match.
+  Fresh approved processing run `f896c42c-2807-4902-871c-154c702788d0`
+  failed accounting validation before final SQL/HTML publication. Failed
+  cj1w/cj1x/cj1y runs remain preserved.
+
+The cj1y failure retained REVIEW for ambiguous mixed teardown/new-work-surface
+attribution but set established maintenance/exclusion flags without exclusion
+citations. Its retry changed nature to expense without establishing the
+contextual exclusions. The new producer guidance distinguishes screening from
+established accounting conclusions, maps each active exclusion to its required
+SQL citation, and tells correction responses not to invent expense merely to
+satisfy flags. Strict flags, SQL citations and the two-response limit remain.
+All 312 affected tests pass, including uncertain mixed-cost/relocation recovery and
+permanent rejection. New image/model/source/official validation and a completed
+persisted E2E remain required; cj1y's proof does not validate this candidate.
+
+Undeployed diagnostic image cj20 passed 119-file hashes, source proof and core
+ARM/Bicep/policy checks, but replay also inferred capitalizable relocation
+from unrelated new-furniture/flooring lines. The stronger cj21 candidate
+requires source-established asset attribution rather than inferred fit-out
+context. The diagnostic helper now inspects the raw governed response for
+applied exception IDs; the public accounting batch intentionally omits that
+extended field. A helper assertion failure is not a successful E2E outcome.
+
+All validation checks pass for the accounting correction only when:
+- [x] 1. Core Validation (CLI, auth, build, ARM validation and structured what-if).
+- [x] 2. Optional Bicep lint.
+- [x] 3. Azure Policy Validation and unchanged existing-resource scope.
+- [x] Current/staged/packaged hash equality and fresh source probe.
+- [x] Real-model failed-package accounting replay and static role verification.
+
+## 7. Validation Proof — cj21 (November 24 UTC / November 23 Eastern, 2026)
+
+- Build cj21 succeeds; digest
+  `1ff6033062eea08c08e69b2a6e778f508b6c41aa72e30cc53ab246d1606d79e8`.
+  All 119 current/staged/packaged hashes match. Evidence:
+  `adf-20261124T022333Z-19c97b82`. The image build validates ADF CLI help.
+  The 312-test affected selection and Pylance syntax checks pass.
+- Official `validate-deployment.ps1 -Scope group` passes CLI/authentication,
+  Bicep compilation, ARM validation and what-if with the fresh digest.
+  Optional lint passes. Authoritative structured preview modifies exactly
+  the existing pipeline, with no creates/deletes or saved-job/network/RBAC
+  changes. Evidence: `regional-cj21-core-validation.log`,
+  `regional-cj21-bicep-lint.log`, `regional-cj21-what-if.json`.
+- Correct isolated CLI policy readback retains seven subscription assignments:
+  centralus is allowed and all five required RG tags remain. Existing resource
+  scope and enforced ARM policy validation pass. Evidence:
+  `regional-cj1z-policies.json`, `regional-cj1z-group.json`.
+- Static role verification: **Verified**. Unchanged existing UAMI credential
+  starts the existing job; execution keeps the UAMI for AcrPull, landing Blob
+  reads/writes, OpenAI calls and contained SQL access. No new identity,
+  service relationship or role assignment is introduced.
+- Fresh source execution `capex-task-determination-proof-6qnnl3y` verifies
+  60 hashes, 16 packages, 27 lines and 8 exclusions. Regions remain Europe
+  8 packages, Canada 4 and US 4. Nuvolo 001413/workorder 7260914 and the
+  once-only Gilbarco EUR 2,157 assertions pass, without data/model writes.
+- Real-model accounting replay `capex-task-determination-proof-n9mho9u`
+  assesses all four original invoice 104809 lines in one call with no
+  validation failure. Unspecified relocation and mixed teardown remain
+  REVIEW; mixed teardown has both established flags false and no applied
+  exclusions. Active SQL rules 3/4 require Review for unclear allocation;
+  repair indicator 23 does not establish an expense conclusion. Evidence:
+  `regional-cj21-probe-logs.json`. This replay writes no SQL/Blob and is
+  explicitly not a completed E2E.
+- Fresh deployment, real full processing and final persisted SQL/HTML
+  verification remain required.
+- Pipeline-only deployment `capex-existing-demo-cj21` succeeds; published
+  immutable digest, processing=false default and existing worker grants
+  are verified. Exactly one approved full processing run
+  `fd38cf0d-f81e-488d-8132-8a9b26c8c27f` failed potential-tag validation.
+  Its first reply omitted all lines; retry used a document dangerous-goods
+  header and a quantity/price-expanded service quote instead of the referenced
+  line descriptions. Accounting completed, but final publication did not.
+  The cj22 producer supplies exact lineConstraints, complete-coverage feedback
+  and quotation-specific feedback; header/price/translation quotations remain
+  rejected and hazard notices do not establish ARO retirement context.
+  All 316 affected tests pass. Final readback still gates completion.
+
+All validation checks pass for cj22 only when:
+- [x] 1. Core Validation (CLI, auth, build, ARM validation and structured what-if).
+- [x] 2. Optional Bicep lint.
+- [x] 3. Azure Policy Validation and unchanged existing-resource scope.
+- [x] Current/staged/packaged hash equality and fresh source probe.
+- [x] Real-model potential-source replay and static role verification.
+
+## 7. Validation Proof — cj22 (November 24 UTC / November 23 Eastern, 2026)
+
+- Build cj22 succeeds with digest
+  `79f6a95e9560a97a75ac5963a8dc3b1533221537c0dca9c21813b4fa5e1e58a8`.
+  All 119 current/staged/packaged hashes match; ADF CLI help is validated
+  during image build. Evidence: `adf-20261124T025229Z-56ce0351`.
+  The 316-test affected selection and Pylance syntax checks pass.
+- Official `validate-deployment.ps1 -Scope group` passes CLI/authentication,
+  Bicep compilation, ARM validation and what-if for this digest. Optional
+  lint passes. Structured preview has exactly one existing pipeline Modify
+  and no resource create/delete or saved-job/network/RBAC changes. Evidence:
+  `regional-cj22-core-validation.log`, `regional-cj22-bicep-lint.log`,
+  `regional-cj22-what-if.json`.
+- Authoritative isolated CLI policy proof retains seven subscription
+  assignments, allowed centralus and all five existing RG tags; applicable
+  enforced ARM validation passes. Evidence: `regional-cj1z-policies.json`,
+  `regional-cj1z-group.json`. Static role verification is **Verified**:
+  unchanged existing UAMI/data-operation relationships and scoped grants;
+  no new relationship or role is introduced.
+- Fresh source execution `capex-task-determination-proof-x1mv5b6` verifies
+  60 original hashes, 16 packages, 27 lines, 8 exclusions, regional counts,
+  Nuvolo 001413/workorder 7260914 and once-only Gilbarco EUR 2,157.
+- Real-model potential replay `capex-task-determination-proof-cvy8k13`
+  returns all 27 lines with valid original line-description quotations in
+  one call and no validation failure. It reports 15 potential bundling and
+  8 potential repair signals, no ARO signal. These are non-final probe
+  signals, not confirmed financial groups or completed E2E counts.
+  Source/replay evidence: `regional-cj22-probe-logs.json`; no SQL/Blob writes.
+- Fresh full-run SQL/HTML readback and semantic audit remain required.
+- Deployment `capex-existing-demo-cj22` is blocked: Azure now denies
+  `Microsoft.Resources/deployments/validate/action`. Immediate effective
+  permission readback shows only `*/read`; earlier Contributor validation
+  proof was valid when run, but deploy authorization is no longer effective.
+  Published pipeline readback still contains cj21, and no cj22 processing
+  run was submitted. Reactivate approved PIM access and refresh the isolated
+  CircleK-AzureCLI-PIM session before retrying deployment; do not process
+  the old image or claim a corrected successful HTML. Evidence:
+  `regional-cj22-effective-permissions.json`,
+  `regional-cj22-denied-pipeline-readback.json`.
+
+The November 24 morning isolated CLI refresh restores effective Contributor
+permissions. All 119 current/runtime hashes still match cj22, and the official
+core helper plus structured what-if pass again: exactly one existing pipeline
+Modify. Pipeline-only deployment now succeeds, with the immutable cj22 digest,
+processing=false default and unchanged worker grants verified. Exactly one
+approved full run `9d5ea44e-635b-4763-9da1-42fa951076c0` is in progress.
+Evidence: `regional-cj22-pim-core-recheck.log`, `regional-cj22-pim-what-if.json`,
+`regional-cj22-deployment.json`, `regional-cj22-pipeline-published.json`.
+Final persisted source/SQL/HTML and semantic/browser verification still gate
+completion; the earlier denial and failed runs remain historical.
+
+Morning run `9d5ea44e-635b-4763-9da1-42fa951076c0` failed at the initial
+SQL connection, before `run_adf_batch`, with ODBC HYT00 login timeout.
+Azure SQL is Online/Available and configured serverless with 60-minute
+auto-pause. A separate worker-side read-only `SELECT 1` subsequently passes
+and confirms zero assessments for that failed run; no network or database
+configuration was changed. SQL readiness proof:
+`regional-cj22-sql-readiness-logs.json`. After this verified recovery, one
+SQL-ready retry `94dc9382-02a7-4a9e-9159-1020a3005939` is in progress.
+Do not describe the startup-failed run as having completed invoice processing.
+
+SQL-ready run `94dc9382-02a7-4a9e-9159-1020a3005939` subsequently failed
+accounting validation: two repainting lines correctly cited the routine
+maintenance exclusion for OPEX but set a repair-indicator flag without a
+supplied indicator citation. Both audited replies repeated this mismatch.
+Cj23 supplies each indicator's required SQL citation and line-specific
+feedback. When no supplied indicator applies, the model may leave its flag
+false while retaining independently established OPEX and valid exclusion
+citations; no citation or match is invented. Strict validation remains.
+All 320 affected tests and syntax checks pass. New immutable build cj23 is
+`32fadbe9c7ae2244ca80dbab8eeda65d3216278296ca920e8194de189462f223`.
+
+All validation checks pass for cj23 only when:
+- [x] 1. Core Validation (CLI, auth, build, ARM validation and structured what-if).
+- [x] 2. Optional Bicep lint.
+- [x] 3. Azure Policy Validation and unchanged existing-resource scope.
+- [x] Current/staged/packaged hashes and fresh source probe.
+- [x] Real-model repainting replay and static role verification.
+
+## 7. Validation Proof — cj23 (November 24, 2026)
+
+- Build cj23 digest:
+  `32fadbe9c7ae2244ca80dbab8eeda65d3216278296ca920e8194de189462f223`.
+  All 119 current/staged/packaged hashes match; image build validates CLI
+  help. Build evidence: `adf-20261124T134138Z-e8030990`.
+  The 320 affected tests and Pylance syntax validation pass.
+- Official core helper passes CLI/auth/build/ARM validation/what-if;
+  optional Bicep lint passes. Structured preview modifies exactly one
+  existing pipeline, with no resource create/delete or saved-job/network/
+  RBAC changes. Applicable enforced ARM policy validation passes; prior
+  seven-assignment policy proof and required RG tags remain applicable to
+  this unchanged scope. Evidence: `regional-cj23-core-validation.log`,
+  `regional-cj23-bicep-lint.log`, `regional-cj23-what-if.json`.
+- Static role verification: **Verified**. Existing UAMI credential and
+  worker data operations/grants are unchanged; no new relationship or role.
+- Fresh source execution `capex-task-determination-proof-2jo3j9r` verifies
+  60 original hashes, 16 packages, 27 lines, 8 exclusions, region counts,
+  Nuvolo workorder 7260914 and once-only Gilbarco EUR 2,157.
+- Real-model painting execution `capex-task-determination-proof-wt7jgxr`
+  assesses all three original invoice 26322 lines as OPEX_BY_NATURE/OPEX,
+  with valid routine-maintenance exception citations, in one call with no
+  validation failure. Unproven catalog-indicator flags remain false without
+  changing the independently established expense. Source/model proof:
+  `regional-cj23-probe-logs.json`; no SQL/Blob writes, not a completed E2E.
+- Full processing and final current-run SQL/source/HTML/browser verification
+  remain required before claiming completion.
+- Pipeline-only deployment `capex-existing-demo-cj23` succeeds; published
+  digest, processing=false default and existing worker grants are verified.
+  Approved full run `afda17dd-1745-4377-a8e2-1507ca3676f1` failed potential-tag
+  validation before final publication. Both raw responses borrowed evidence
+  from separate European ledger invoices with a shared ID prefix. Source
+  validation correctly rejected that evidence.
+- Cj24 scopes SQL-governed potential screening to one invoice/package per
+  audited request, preserving the bounded correction and all source/citation
+  validators. Shared workbook/project/site/classification does not merge
+  invoices. Unknown evidence feedback lists allowed same-package line IDs.
+  Legacy non-SQL batching is unchanged. 323 affected tests and Pylance syntax
+  validation pass. A new immutable build, original-source/model proof and
+  official validation are required before deploying this candidate.
+
+All validation checks pass for cj24 only when:
+- [x] 1. Core Validation (CLI, auth, build, ARM validation and structured what-if).
+- [x] 2. Optional Bicep lint.
+- [x] 3. Azure Policy Validation and unchanged existing-resource scope.
+- [x] Current/staged/packaged hashes and fresh 60-source probe.
+- [x] Real-model invoice-isolated screening of all 16 packages/27 lines.
+- [x] Static role verification for the unchanged worker identity and grants.
+
+## 7. Validation Proof — cj24 (November 24, 2026)
+
+- Immutable image digest:
+  `ff0b0eaed8e21317d821d4f9e8cbdf58e956eb7eda9fd8f8d64cadd0c807e795`.
+  Build `adf-20261124T140552Z-2c98f227` validates the separate CLI help.
+  All 119 current/staged/packaged hashes match; 323 affected tests and Pylance
+  syntax checks pass.
+- Official core helper passes; lint passes with the existing SQL hostname
+  warning. Machine-readable what-if confirms one existing pipeline Modify,
+  no resource Create/Delete (116 Ignore and 2 NoChange are untouched resources).
+  ARM validation passes applicable enforced policy. Existing region/RG tags
+  and seven-assignment policy proof remain applicable to this unchanged scope.
+  Evidence: `regional-cj24-core-validation.log`, `regional-cj24-bicep-lint.log`,
+  `regional-cj24-what-if.json`.
+- Static role verification: **Verified**. The existing UAMI credential,
+  worker data operations and grants are unchanged. Live readback confirms
+  AcrPull, landing Blob Data Contributor, Cognitive Services OpenAI User and
+  Container Apps Jobs Contributor. Evidence: `regional-cj24-worker-roles.json`.
+- Fresh source execution `capex-task-determination-proof-sky0ozu` verifies
+  all 60 original hashes, 16 packages, 27 lines, 8 exclusions, regional scope,
+  Nuvolo workorder 7260914 and once-only Gilbarco EUR 2,157. No SQL/Blob writes.
+- Initial private replay failed its input-completeness assertion before any
+  model call; that current failed-run audit does not contain every task
+  suggestion. The corrected replay uses the previously verified complete
+  original 16-package/27-line source/task audit, not fabricated suggestions.
+  Execution `capex-task-determination-proof-oa9kqv6` succeeds: all 16 original
+  packages/27 lines screened in 16 single-invoice calls, zero validation
+  failures, no SQL/Blob writes. Probe signals: 13 potential bundling, 9
+  potential repair/maintenance, zero ARO. These are unpersisted screening
+  signals, not final category counts or confirmed financial groups.
+  Equipment-only and uncertain service signals remain human-review candidates,
+  not evidence of committed installation costs or approved capitalization.
+  Evidence: `regional-cj24-replay-logs.json`.
+- The complete official validation workflow authorizes Validated status.
+  Pipeline-only deployment `capex-existing-demo-cj24` succeeds; published
+  immutable digest and processing=false default are verified.
+  Approved full run `33138dd5-3266-41c7-b639-5568da461114` passed all model
+  stages but failed SQL persistence: source invoice 001413 has no prep.Invoice
+  header for its original identity. Independent readback confirms zero
+  assessments committed for that run.
+- Runtime INSERT permission on prep.Invoice is absent. The signed-in
+  terminal's SQL connection is blocked by Deny Public Network Access; no
+  network or permission change was attempted. The approved SQL administrator
+  must run `sql/admin/load_capex_nuvolo_source_invoice_header.sql` through the
+  existing private access path. This guarded source-only load creates no
+  tables and overwrites no conflicting invoice. Original source confirms
+  TRANSPAL INC / 001413, CAD 1,072.43, 2026-04-19, source ABBYY and supporting
+  Nuvolo workorder 7260914. Evidence: `regional-cj24-source-header-logs.json`.
+  After exact header readback, a fresh full run is required; the failed run
+  and its incomplete report are not relabeled successful.
+- Administrator execution returns NUVOLO_SOURCE_HEADER_READY. Independent
+  read-only worker `capex-task-determination-proof-5g8f4cb` verifies the exact
+  header, including original date/vendor/CAD total, NULL main PO, ABBYY
+  attribution and Nuvolo workorder 7260914. Published cj24 digest is verified
+  again. Exactly one fresh approved SQL-ready run
+  `cbe2501e-f162-4c4b-8c73-718c8ac31bd3` is submitted; final acceptance pending.
+- That fresh full run succeeds. Read-only acceptance execution
+  `capex-task-determination-proof-9all2v8` verifies 16 packages / 27 lines /
+  8 excluded records and all 60 original hashes; exact current-run SQL
+  counts and FK joins confirm 17 native task suggestions, 10 native EU
+  asset-class suggestions, 27 assessments, 16 review documents and 1 import.
+  Nuvolo has 2 flagged lines with workorder 7260914; Gilbarco 20294 is EUR
+  2,157 once, with its matching ledger retained as supporting evidence.
+- Actual primary categories: CAPEX 8; potential bundling 4; below-threshold
+  OPEX 3; OPEX by nature 3; Nuvolo R&M 2; unclassified 7. All seven catalog
+  options are present; missing-site CAPEX and ARO legitimately have zero
+  outcomes. 11 potential bundling signals are distinct from 0 confirmed
+  financial groups; 17 allocation/bundling reviews remain.
+- All 27 recorded-line rationales were inspected. Repainting remains OPEX
+  by nature; unspecified relocation and mixed teardown remain REVIEW.
+  **Finance caveat:** Nuvolo identifies the original PO/workorder, not final
+  accounting nature. The fridge-delivery/replacement line's rationale admits
+  unresolved attribution but returns OPEX_BY_NATURE. Do not present that
+  nature as approved; Finance must review the new-fridge/removal/service
+  allocation. The recorded model output is preserved rather than silently
+  rewritten. The seven unclassified lines likewise need source clarification.
+- Published actual report:
+  `https://cictaicusst.blob.core.windows.net/landing/capex/output/html/cbe2501e-f162-4c4b-8c73-718c8ac31bd3/review.html`.
+  HTML SHA256:
+  `c99ab01743e2c1dcf0c9da9feaa1fe56b2219507dcf4b0cbd3f8c69e932bc8c6`.
+  Blob/snapshot/SQL identities match. Local recovery checks all 140 indexed
+  base64 chunks and the exact SHA256; no report content was altered.
+  Integrated-browser page handles failed, so isolated headless Microsoft
+  Edge verifies all 3 regions, 7 categories, Nuvolo/ARO flags and actual
+  group/potential-signal filters: 14 cases, zero page errors.
+  Evidence: `regional-cj24-final-verified.json`,
+  `regional-cj24-final-verification-logs.json`,
+  `regional-cj24-browser-verification.json`.
+
+**Historical verified live outcome:** run `2cb29837-80f9-427e-beb8-b0bfca9a89bb`
+succeeded. Independent readback confirmed 60 original files, 17 packages,
+28 SQL assessments, 17 native task suggestions and 11 native asset-class
+suggestions with exact current-run FK links. The actual HTML is in Azure
+Storage and its Blob/snapshot hashes and twelve browser filter cases pass.
+Two ambiguous descriptions remain explicitly awaiting classification;
+zero recorded bundles and 17 allocation reviews reflect missing evidence,
+not a fabricated demo result. The failures below are historical.
+
+The cj1u approved processing run `32bb9506-1489-4ecb-a349-59ef1d71bc89`
+passed every PDF extraction, including FERTB8's three priced charges, and the
+previously failing Canadian task retrieval. Sixteen of seventeen packages
+completed classification/accounting; one EU package selected an unknown or
+ineligible asset-class code. The run stopped before SQL persistence/HTML.
+The new candidate hides globally ineligible class menu entries and audits one
+bounded source-grounded correction without changing allowed codes, amounts or
+evidence. Repeated invalid responses still fail. Eighty-eight directly affected
+EU/ADF/Canadian tests pass; new immutable-image validation is required.
+
+All validation checks pass for cj1w only when:
+- [x] Core Validation (CLI, auth, build, ARM validate, structured what-if).
+- [x] Optional Bicep lint passes.
+- [x] Azure Policy Validation and unchanged resource scope reviewed.
+- [x] Current/staged/packaged hashes: all 119 source files match.
+- [x] Fresh private source probe and static identity requirements pass.
+
+## 7. Validation Proof — cj1w (November 23, 2026)
+
+- Immutable image:
+  `cictaicusacr.azurecr.io/capex/demo-v2-adf@sha256:c593b4f3bcc7dc6624fed19c6e742613483d02461e9524cac0a0a2b852810f0d`.
+  ACR build `cj1w` validates the CLI; all 119 current/staged/packaged source
+  hashes match. Evidence directory: `adf-20261123T220208Z-dde4c033`.
+- Official `validate-deployment.ps1 -Scope group` using
+  `infra/data-factory/capex-existing-demo.bicep` and the fresh digest-only
+  parameter file passes CLI/auth/build/ARM validation/what-if. Bicep lint passes.
+- Machine-readable `az deployment group what-if --no-pretty-print` confirms
+  exactly one existing `pl_capex_intake_check` pipeline modification and no
+  resource creates/deletes. No saved job, network, identity or role change.
+- Azure MCP returns eight applicable policy assignments. Authoritative
+  `listofAllowedLocations` includes `centralus`; existing tags and location
+  remain unchanged, with no new resources.
+- Static role verification: **Verified**. Existing UAMI credential and
+  execution identity relationships remain unchanged; no new role assignments
+  are declared. Live readback confirms resource-scoped AcrPull, landing Blob
+  Data Contributor, OpenAI User and existing Jobs Contributor.
+- Fresh private image probe `capex-task-determination-proof-7i8766w` verifies
+  all 60 original file hashes, 16 packages, 27 lines and 8 exclusions. Invoice
+  001413 resolves original supporting PO FWKD7260914. Gilbarco 20294 is EUR
+  2,157 exactly once, with its original ledger retained as supporting evidence.
+  Probe performs no model calls, SQL writes or Blob writes.
+- The 319-test affected selection passes. Follow-up normalization/intake
+  selection passes after fixture consistency changes. Pylance reports only
+  unresolved installed-package imports in its selected editor environment;
+  the chosen runtime and built-image imports/build checks pass.
+- Source/model/category semantic accuracy still requires the approved live
+  E2E and final SQL/report readback; this proof does not assert finance approval.
+
+The cj1t run `b86ed2f8-062b-41f1-9499-2f7c6b4cba05` failed before SQL
+persistence when retrieval returned a control character instead of the catalog's
+en dash. Private readback confirms a unique match to the supplied catalog label.
+The new candidate accepts only unique case/diacritic/punctuation-equivalent
+labels within that same catalog, retaining raw responses and auditing rejected
+labels. It also replaces uncited component narration with existing cited context
+and quoted narration with exactly matched original PDF text, preserving original
+narration in the audit. The 154-test affected selection passes. No final E2E
+SQL commit or final HTML has yet been verified. All validation below remains
+historical until the new immutable digest is freshly validated.
+
+All validation checks pass for cj1u only when:
+- [x] Core Validation (CLI, auth, build, ARM validate, structured what-if).
+- [x] Optional linting: existing SQL endpoint compilation warning reviewed.
+- [x] Azure Policy Validation: inherited constraints and unchanged resource scope.
+- [x] Current-byte packaging hashes and private source replay verified.
+- [x] Static identity requirements unchanged; no role/network/job changes.
+      Live grant verification follows publication.
+
+The cj1s full run `784b844d-2390-48a3-8846-6cddd801935f` stopped at
+PDF extraction on an upstream Azure OpenAI HTTP 500, before SQL persistence.
+The candidate now wraps the unchanged Azure provider with the repository's
+existing `make_resilient` helper, matching the normal provider factory's
+bounded retry behavior. Source/financial validation is unchanged. The 116-test
+affected selection, including transient recovery and existing resilience tests,
+passes. Last deployed cj1t digest:
+`398bcbf2c80775a6d2b9392accd8545b1c523f67f20d6b0d9ab0aee86af5c7c4`.
+
+Both updated full runs stopped before completion. The cj1p run
+`07f61fca-49ed-4930-ae38-3b15ad68daf5` corrected decimal spelling on retry
+but still returned an unpriced installed-software component as a null-amount
+charge. The subsequent prompt-only v7 probe also failed. Neither result is
+a completed E2E demo and no final HTML is verified.
+The new candidate retains untouched raw model responses while auditing only
+unambiguous decimal-comma representations. Explicitly cited unpriced installed
+components become reviewed context, never invented zero-value charges.
+Unknown charge amounts and ambiguous three-digit comma values still fail.
+Original supporting-export roles, row counts and reference rows are exposed
+in the manifest/HTML without promoting PO totals, approvals or allocations.
+Fresh immutable build, one-PDF proof and official validation are required.
+All prior `Validated` records below apply only to their stated historical digests.
+
+Run `959a2a57-15f9-409c-82e2-84573ea288ab` passed actual intake but failed
+at schema validation of its first PDF extraction: localized decimal-comma
+strings and a null charge amount. No final HTML was completed. Continuation
+cj1p adds explicit canonical numeric serialization, source-grounded non-charge
+note handling and one audited schema retry within the two-attempt maximum.
+It does not coerce or invent financial facts. Seventy directly affected
+extraction/worker/HTML/bundling tests pass, including failed-first/valid-second
+and permanently malformed output. Current digest:
+`a9d1760933f0070be2e030c86b0c7a7187afca1833b2bc761861b13994c7ca79`.
+Prior cj1n validation below is historical for this subsequent candidate.
+
+The first regional execution failed before model processing because live sources
+were loose CSV/PDF exports and nested folders. The authorized continuation
+recursively includes both invoice folders, preserves each source member, allows
+explicitly reviewed Canadian CSV-only exports, and includes source evidence in
+HTML. Original JSON exports and nested JPGs are retained as supporting evidence.
+Repeated source positions use unique row-based workflow IDs with preserved
+original positions and explicit review. Canadian native task validation is
+scoped to the selected published sheet, not the batch US catalog.
+Build `cj1n` pins digest
+`258ea94a67a2666ab2219e9785320ce6adb5b703e66b48b120385d98e6d036dd`;
+353 affected intake/adapter/Canadian/worker/SQL/policy/bundling/HTML tests pass.
+Prior cj1g validation below is historical, not approval of this new candidate.
+
+The user authorizes a full updated E2E run and publication of its actual HTML
+to `cictaicusst/landing/capex/output/html/<workflow-run-id>/review.html`.
+Use the current regional inputs, published US/Canadian task and EU asset-class
+catalogs, seven-category SQL-governed assessment, Nuvolo and supporting flags,
+and opt-in distribution-safe review-only bundling. Canadian non-EC-to-MACS
+routing remains a disclosed temporary POC assumption, not production authority.
+Do not substitute the offline mock preview or the older four-file batch.
+
+Direct local Blob inventory currently returns 403 AuthorizationFailure, despite
+a working Azure CLI sign-in. Use only the already-approved private worker/ADF
+route; do not change networking, permissions, saved jobs or source data.
+The currently published worker lacks these source updates. Build an immutable
+candidate using the existing shared ACR route without scaling private pools.
+The allowlisted build must include the HTML template; the image smoke test
+must verify that the installed review module can find it.
+
+All validation checks pass for this candidate only when:
+- [x] Core Bicep validation: CLI/auth/build/ARM validate/what-if with the candidate digest.
+- [x] Optional lint: compilation diagnostics reviewed.
+- [x] Azure Policy/provider validation and inherited-resource constraints reviewed.
+- [x] Targeted regional/catalog/Nuvolo/HTML and packaging checks pass.
+- [x] What-if changes only the existing approved pipeline/dataset continuation;
+      no RBAC/network/saved-job changes, replacement or deletion.
+
+Candidate proof:
+- Shared ACR build `cj1g` succeeded. Immutable image digest:
+  `487797c80ee01177cadeff949c168cfc36259da3c90265076d70129a5188c00a`.
+- All 119 packaged-source hashes match current code, including Canadian routing
+  and the HTML template. Installed-module HTML/ODBC/PDF/CLI smoke checks passed.
+- The affected runtime regression selection passed 337 tests. Infrastructure
+  checks passed 26 tests with the previously documented verifier-regex test
+  excluded; it rejects a table-variable INSERT and is unrelated to this release.
+- Official core helper passed CLI/auth/Bicep compilation/ARM validation/what-if.
+  The structured preview modifies exactly two existing resources: the landing
+  dataset folder default and the intake pipeline. Other resources are ignored
+  or unchanged; the helper's text occurrence counters are not resource counts.
+- Subscription/inherited policy review confirms Central US is allowed, existing
+  required tags are retained, and no blocked resource type or network change.
+- Static role review retains the approved UAMI and its existing Blob Data
+  Contributor/OpenAI user/ACR pull and operator-reported SQL grants. There are
+  no new role assignments. Local Blob 403 remains a separate access limitation.
+- Digest-pinned parameters, before snapshots and structured what-if are retained
+  in the session workspace as `regional-e2e-*` validation evidence.
+
+Acceptance requires one new completed RunId, source and committed-result counts,
+actual model evidence, a stored HTML hash matching the completed run, and
+explicit disclosure of any legitimate Review or missing allocation results.
+The private worker must verify actual source/catalog/distribution access;
+errors must stop execution without a success marker or mock output.
+The prior validation status below applies only to historical releases.
+
 > **Status:** Validated
 
 > Validation/publication below covers deployed **cj1f only**. The subsequent
@@ -943,6 +1567,203 @@ Record the package SHA-256 before deployment.
   every check passes.
 
 ## Section 7: Validation Proof
+
+### November 23 verified regional E2E and real HTML publication
+
+- Approved run `2cb29837-80f9-427e-beb8-b0bfca9a89bb` finished Succeeded.
+  Live published digest is `cj1v`; image/blob/model/job roles were read back.
+- Independent private verifier `capex-task-determination-proof-st4vbw6`
+  checked original hashes for all 60 files, seven excluded workbook records,
+  all 17 packages/28 lines, native SQL counts and exact run/package/invoice/line
+  suggestion links, and recorded workflow/snapshot/HTML hash equality.
+- Persisted: 28 assessments, 17 task suggestions, 11 asset-class suggestions,
+  17 analyst-review documents and one review import. No reference exceptions.
+- Real report:
+  `https://cictaicusst.blob.core.windows.net/landing/capex/output/html/2cb29837-80f9-427e-beb8-b0bfca9a89bb/review.html`.
+  SHA-256 `ee199a15ab1a0f80b96b0662cb639f153e217ea623b5ac6912ada4db1972ec86`.
+  Exact bytes were recovered for browser verification; twelve region/category/
+  bundling filter cases passed and all 28 lines were restored.
+- Honest unresolved outcomes: two ambiguous descriptions await classification;
+  zero recorded bundle groups, 17 allocation reviews and 18 keyword signals.
+  No unsupported category, financial group, approval or ERP posting was invented.
+
+### November 23 bounded EU catalog correction cj1v
+
+- Shared immutable build `cj1v`, digest
+  `537aa38b77997e487c2404ea86cd818dd228d7d3474208634cdf09c4000fee63`.
+  All 119 current/staged/packaged hashes match; installed build smoke checks pass.
+- The full affected EU/ADF/intake/Canadian/HTML/bundling/resilience selection:
+  172 tests pass, with the two existing warning categories unchanged.
+- The exact original rejected response chose EV class `800` for generic
+  `Electrical Installation`, without EV evidence. Private worker
+  `capex-task-determination-proof-npd4jl2` replayed that response, verified the
+  original catalog hash, preserved its validation error, and made one live
+  correction request on this image. Corrected result is explicit Review/null,
+  not a substituted code. Two audit calls, one new model request, zero SQL writes.
+- Official core validation passes CLI/auth/Bicep/ARM/what-if for the new digest.
+  Machine-readable `regional-cj1v-what-if.json` has exactly one existing
+  pipeline Modify; zero resource Creates/Deletes and no network/RBAC/job changes.
+- Existing inherited policy and identity requirements remain unchanged.
+  Central US is allowed, tags are preserved, and the previous publication's
+  live readback confirmed Blob Data Contributor/OpenAI User/ACR Pull/job roles.
+- No completed E2E SQL commit or final HTML is claimed by this candidate proof.
+- The official validation workflow authorized this candidate's Validated status
+  after proof recording and resolution of all checks.
+
+### November 23 source context and catalog label recovery cj1u
+
+- `tools/Build-Push-CapexAdfAcr.ps1 -AgentPool shared` built `cj1u`, digest
+  `34a9cc34158ec3ca25f29a32ba43a387bee95a9eaef9242db81c46f2e0a98932`.
+  All 119 current/staged/packaged hashes match; installed CLI/PDF/ODBC/HTML smoke checks pass.
+- The affected extraction/intake/Canadian/HTML/bundling/resilience selection passes
+  154 tests. The v9 extraction integration selection was rerun after the prompt change:
+  38 tests pass.
+- Private worker `capex-task-determination-proof-sq9n6bo` replayed the latest
+  failed run's original response against its SHA-verified original FERTB8 PDF.
+  Actual v9 image result: three charges, EUR 2,157, two cited context notes,
+  zero validation errors, zero new model calls and zero SQL writes.
+- Original retrieval prompt readback proves the corrupted `R&M` dash uniquely
+  matches the supplied catalog's en-dash label; no catalog or task code was substituted.
+- Official `validate-deployment.ps1 -Scope group` passes CLI/auth/Bicep/ARM/what-if.
+  `az deployment group what-if --no-pretty-print` produces
+  `regional-cj1u-what-if.json`: exactly one pipeline Modify, zero Creates/Deletes.
+  The helper's text occurrence counters are not resource change counts.
+- Azure MCP returns eight inherited policy assignments. Authoritative location
+  parameters include `centralus`; existing tags and resource scope are unchanged.
+  Static Bicep review retains the existing approved UAMI and data-plane requirements;
+  no new roles, networks or saved-job definitions are introduced.
+- This is candidate validation evidence, not a completed E2E SQL/HTML run.
+- The official workflow completed proof recording and error resolution and
+  authorized this candidate's `Validated` status after all checks passed.
+
+### November 23 bounded provider recovery cj1t, 19:42 UTC
+
+- Shared build `cj1t` pins
+  `398bcbf2c80775a6d2b9392accd8545b1c523f67f20d6b0d9ab0aee86af5c7c4`.
+  All 119 packaged-source hashes match current bytes; installed build smoke checks pass.
+- 116 extraction/intake/HTML/bundling/resilience tests pass, including recovery
+  from a first HTTP 500 without altering source-validation behavior.
+- The extraction boundary and original-source processing are identical to
+  the source-proven cj1s image. Only the ADF entry-point provider wrapper changes.
+- Official CLI/auth/Bicep/ARM/what-if helper passes for this digest.
+  Structured `regional-cj1t-what-if.json` shows only one actual Modify, the
+  existing intake pipeline; no creates, deletions or RBAC/network/job changes.
+- Inherited policy listing is empty. Static roles are unchanged and existing
+  live roles were verified after the previous pipeline-only publication.
+- Official proof recording and resolution are complete, and the workflow
+  authorized the current candidate's Validated status. The failed cj1s full run is not
+  completion evidence and wrote no E2E results before its extraction failure.
+
+### November 23 source-grounded extraction and supporting-file candidate cj1s, 19:30 UTC
+
+- Immutable shared build `cj1s`:
+  `b8af89444802a6178c04d4e9a6d784ad69aeecf0e954b080c0feb25011650530`.
+  All 119 packaged-source hashes match the current repository bytes.
+  Installed PDF/ODBC/HTML/CLI build smoke checks pass.
+- Ninety targeted extraction/intake/HTML/distribution-bundling tests pass.
+  Native note references require exact complete original PDF text lines;
+  unsupported notes and ambiguous monetary representations remain unresolved.
+- The approved private worker `capex-task-determination-proof-4qk2y4e`
+  replayed recorded real v8 responses against the original source on this image.
+  It verified 60 original files, 17 packages and seven excluded ledger records.
+  FERTB8 has exactly three charges (1573, 325, 259 EUR), original invoice 20294,
+  no vendor article numbers used as tasks, and cited unpriced software context.
+  Blocking reasons are empty; model calls and SQL writes in this replay are zero.
+  This is a source-level proof, not a completed E2E result.
+- Official `azure-validate` core helper passed CLI/auth/Bicep/ARM validation/
+  what-if using the cj1s digest and `regional-e2e-adf.parameters.json`.
+  Structured `regional-cj1s-what-if.json` shows one Modify, the existing intake
+  pipeline only; dataset and credential are NoChange. Text occurrence counters
+  are not actual resource create/delete counts. No infrastructure is deleted.
+- Inherited policy listing at the approved resource-group scope is empty.
+  Static role review confirms no new assignments, identities or scopes.
+  Saved proof-job definition, source data, networking and permissions are unchanged.
+- Official workflow completed proof recording and resolution with no remaining
+  failures, and explicitly authorized the current candidate's Validated status.
+
+### November 23 PDF schema correction cj1p
+
+- Official validation workflow restarted for digest
+  `a9d1760933f0070be2e030c86b0c7a7187afca1833b2bc761861b13994c7ca79`.
+  Shared core helper passes CLI/auth/Bicep build/ARM validate/what-if using
+  the existing group/template and digest-pinned parameters.
+- Structured change review shows one Modify: existing intake pipeline only.
+  No resource create/delete, source mutation, role/network or saved-job change.
+  Existing policy, region, tags and live-role proof remain applicable.
+- Shared ACR cj1p passes installed HTML/ODBC/PDF/CLI smoke checks. All 119
+  allowlisted inputs were regular, current-source-hash-matched staged files.
+- Seventy targeted extraction/worker/review-HTML/distribution tests pass.
+  They prove invalid first responses remain audited, the single retry reads
+  original PDF evidence, permanently invalid schema stops without completion,
+  and no financial coercion or success-shaped fallback was introduced.
+- Integrated-browser component check of the current template passed all five
+  supporting-flag filters, bundle-review count and region filters against its
+  ten-row MOCK snapshot; no browser error. This is not real E2E output.
+- The prior full run failed at extraction schema validation and produced no
+  verified final HTML. A new real run remains required for acceptance.
+- Incremental publication `capex-pdf-schema-cj1p` succeeded at
+  2026-11-23T18:36:05Z. Live digest readback passed. Fresh processing run:
+  `07f61fca-49ed-4930-ae38-3b15ad68daf5`; final acceptance is pending.
+
+### November 23 actual-export continuation cj1n, 18:14 UTC
+
+- Official `azure-validate` workflow restarted for cj1n. Shared
+  `validate-deployment.ps1 -Scope group -ResourceGroup cict-aisandbox-cus-rg`
+  passed CLI/auth/Bicep build/ARM validate/what-if using the existing
+  `capex-existing-demo.bicep` and digest-pinned session parameters.
+- Structured what-if in `regional-cj1n-what-if.json` modifies only the existing
+  `pl_capex_intake_check` pipeline. Dataset already has the desired settings.
+  No actual create/delete, network, RBAC, saved-job or source-data change.
+  Text occurrence counters are not actual resource-change counts.
+- Shared ACR build cj1n succeeded with 119 regular, source-hash-matched inputs.
+  Immutable image:
+  `cictaicusacr.azurecr.io/capex/demo-v2-adf@sha256:258ea94a67a2666ab2219e9785320ce6adb5b703e66b48b120385d98e6d036dd`.
+  Installed HTML/CLI/ODBC/PDF build smoke checks pass.
+- Final affected regression selection passes 353 tests: 59 intake/normalizer/
+  adapter plus 294 Canadian/ADF/SQL/policy/HTML/native-task/distribution tests.
+  Existing Pydantic deprecation and mock serializer warnings are unchanged.
+  Pylance finds no persistence diagnostics; all ten ABBYY parser call sites
+  remain compatible. Editor unresolved dependencies remain separate from the
+  tested runtime/build environment.
+- Private execution `capex-task-determination-proof-k5puunb` succeeded.
+  Real inputs normalize to 11 sources, 17 packages, 28 invoice lines:
+  9 European, 4 Canadian and 4 US packages. Four Canadian packages are CSV-only.
+  Original JSON/page JPG/CSV/PDF/XLSX bytes are preserved; repeated positions
+  remain explicit review evidence. SQL foreign-key/Nuvolo preflight passes,
+  with no model calls or SQL writes.
+- Live UAMI role readback confirms existing AcrPull, landing Blob Data
+  Contributor, OpenAI User and job execution rights. No grants were changed.
+  Inherited policy/region/tag constraints are unchanged and ARM validation
+  passes; the change creates no additional Azure resource type.
+- Acceptance still requires a successful actual ADF/model/SQL execution and
+  reconciliation of its stored HTML. Preflight is not the final E2E result.
+- Incremental publication `capex-regional-intake-cj1n` succeeded at
+  2026-11-23T18:17:29Z. Live pipeline readback confirms the digest, recursive
+  folder gate, regional intake, governed SQL, distributions, HTML and approved
+  credential. Full ADF run `959a2a57-15f9-409c-82e2-84573ea288ab` was started;
+  completion/HTML acceptance remain pending.
+
+### November 23 regional E2E/HTML candidate
+
+- Executed the official `azure-validate` core PowerShell helper with
+  `-Scope group -ResourceGroup cict-aisandbox-cus-rg
+  -Subscription 0451df15-250e-42f5-b15c-f19a9bb9c21a
+  -Template .\infra\data-factory\capex-existing-demo.bicep` and session-local
+  `regional-e2e-adf.parameters.json`: all five checks PASS.
+- Executed structured `az deployment group what-if --no-pretty-print` with
+  those same inputs: exactly two existing ADF resources Modify, zero resources
+  Create/Delete. Saved `regional-e2e-what-if.json` and both before snapshots.
+- Built `Build-Push-CapexAdfAcr.ps1 -AgentPool shared` from 119 hash-verified
+  allowlisted regular-file copies. ACR `cj1g` succeeded; HTML/ODBC/PDF/CLI
+  smoke checks PASS. Current source hashes still match the manifest.
+- Executed the affected Python tests: 337 PASS. ADF infrastructure selection:
+  26 PASS, one previously documented unrelated verifier test deselected.
+- Retrieved Azure MCP and CLI policy assignments; allowed location/tag
+  constraints are preserved. Reviewed existing UAMI/data roles statically;
+  this continuation changes no RBAC/network/saved-job resources.
+- Candidate `487797c80ee01177cadeff949c168cfc36259da3c90265076d70129a5188c00a`
+  is validated for publication. A successful actual E2E execution and stored
+  run-specific HTML are separate acceptance steps, not yet claimed here.
 
 ### November 12 USD reporting policy and F27 budget conversions
 

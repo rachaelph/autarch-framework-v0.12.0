@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from .agent_invocation_models import TaskSuggestion, TaskSuggestionLine
 from .demo_v2_bundling import BundlingEvaluation, evaluate_bundle_candidates
+from .demo_v2_canada_tasks import CANADIAN_CATALOG_SHEETS, is_canadian_invoice
 from .demo_v2_capitalization import (
     CapitalizationRuleSet,
     assess_capitalization_for_invoice,
@@ -294,14 +295,26 @@ def _persist_task_determinations(
             for determination in determinations
         ),
     )
+    canadian = is_canadian_invoice(package)
+    selected_sheet: str | None = None
+    if canadian:
+        if any(item.canadian_catalog_selection is None for item in determinations):
+            raise ValueError("Canadian SQL persistence requires explicit catalog-routing evidence.")
+        catalogs = {item.canadian_catalog_selection.selected_catalog for item in determinations
+                    if item.canadian_catalog_selection is not None}
+        if len(catalogs) != 1:
+            raise ValueError("Canadian invoice lines must share one recorded catalog-routing decision.")
+        selected = next(iter(catalogs))
+        selected_sheet = CANADIAN_CATALOG_SHEETS[selected] if selected else None
     outcome = persist_task_suggestion(
         connection=connection,
         suggestion=suggestion,
         event_id=event_id,
-        region_code=request.task_region,
+        region_code="CA" if canadian else request.task_region,
         model_deployment=request.model_deployment,
         prompt_version=request.task_prompt_version,
         task_master_sha256=determinations[0].task_master_sha256.upper(),
+        source_sheet=selected_sheet,
     )
     return outcome
 

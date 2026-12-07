@@ -24,6 +24,12 @@ FROM [pub].[v1_TaskMaster]
 WHERE [regionCode] = ?;
 """
 
+_SELECT_SCOPED_TASK_CODES = """
+SELECT [taskCode]
+FROM [pub].[v1_TaskMaster]
+WHERE [regionCode] = ? AND [sourceSheet] COLLATE Latin1_General_100_BIN2 = ?;
+"""
+
 _SELECT_TASK_CATALOG = """
 SELECT
     [taskCode],
@@ -239,6 +245,7 @@ def persist_task_suggestion(
     model_deployment: str,
     prompt_version: str,
     task_master_sha256: str,
+    source_sheet: str | None = None,
 ) -> int:
     """Persist every TaskSuggestion line in one transaction."""
 
@@ -258,10 +265,18 @@ def persist_task_suggestion(
         )
 
     normalized_region = region_code.strip().upper()
-    if normalized_region not in {"US", "CN"}:
+    if normalized_region not in {"US", "CN", "CA"}:
         raise TaskSuggestionPersistenceError(
             f"Unsupported TaskMaster region: {region_code}"
         )
+    if normalized_region == "CA":
+        from .demo_v2_canada_tasks import CANADIAN_CATALOG_SHEETS
+        if source_sheet is not None and source_sheet not in CANADIAN_CATALOG_SHEETS.values():
+            raise TaskSuggestionPersistenceError("Canadian task persistence requires a recognized catalog sheet.")
+        if source_sheet is None and any(line.task_code is not None for line in suggestion.lines):
+            raise TaskSuggestionPersistenceError("A Canadian task code requires one explicitly selected catalog.")
+    elif source_sheet is not None:
+        raise TaskSuggestionPersistenceError("Catalog-sheet selection is supported only for Canadian tasks.")
 
     normalized_hash = task_master_sha256.strip().upper()
     if re.fullmatch(r"[0-9A-F]{64}", normalized_hash) is None:
@@ -285,14 +300,14 @@ def persist_task_suggestion(
         cursor.execute(_TRANSACTION_PREAMBLE)
         transaction_started = True
 
-        cursor.execute(
-            _SELECT_TASK_CODES,
-            (normalized_region,),
-        )
-        allowed_task_codes = {
-            str(row[0])
-            for row in cursor.fetchall()
-        }
+        if normalized_region == "CA" and source_sheet is None:
+            allowed_task_codes: set[str] = set()
+        else:
+            cursor.execute(
+                _SELECT_SCOPED_TASK_CODES if source_sheet is not None else _SELECT_TASK_CODES,
+                (normalized_region, source_sheet) if source_sheet is not None else (normalized_region,),
+            )
+            allowed_task_codes = {str(row[0]) for row in cursor.fetchall()}
 
         invalid_task_codes = sorted(
             {

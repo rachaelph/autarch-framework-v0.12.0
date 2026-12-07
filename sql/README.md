@@ -2,6 +2,126 @@
 
 Azure SQL assets for prepared CapEx invoices.
 
+## Approved PO distribution reference handoff
+
+On November 23 the user reported migration 022 `APPLIED` and a reconciled load
+of 1,378 distributions (1,228 US and 150 Canada), then confirmed the post-load
+validation was good. No SQL was executed by the assistant. Updated worker
+deployment and E2E acceptance remain separate.
+
+Preserve PO allocations in **reference data**, separate from proposed/confirmed
+invoice coding. Preview/apply
+[022_create_po_distribution_reference.sql](migrations/022_create_po_distribution_reference.sql)
+with DBA review, then generate the insert-only, preview-first import:
+
+```powershell
+.\.venv314\Scripts\python.exe -m tools.build_po_distribution_load `
+  --context "C:\path\popa-context.json" `
+  --output-dir "C:\path\po-distribution-handoff"
+```
+
+Alternatively supply `--us-csv` and/or `--ca-csv` from the original NA POPA
+snapshots. The generator produces `po-distribution-reference-preview.sql`,
+`po-distribution-reference.json` and `po-distribution-reference-review.csv`.
+It also creates complete populated previews in `sql-batches`, named
+`po-distribution-reference-part-001-preview.sql`, etc. Each part is at most
+50,000 UTF-16 code units, including the SQL engine and manifest; JSON literals
+use short, apostrophe-escaped append statements onto `nvarchar(max)`.
+These are transport partitions, not accounting allocation splits.
+
+For an editor that truncates large submissions, **preview every part first**
+with `@ApplyChanges = 0`. Confirm the **last result grid** reports the expected
+`SourceCandidates`, `InsertedRows = 0`, and `Blockers = 0`. Then change each
+part individually to `@ApplyChanges = 1` and run each complete query.
+**Each part commits separately:** failure in a later part can leave a partial
+load. Stop on errors; unchanged re-runs are idempotent, and conflicting stored
+facts block rather than being overwritten. Global source duplicate/conflict
+validation happens before partitioning; each part also checks current SQL facts.
+The full preview remains available as one all-or-nothing transaction for a
+client/editor that supports its total size.
+
+To regenerate only SQL transport in an existing handoff, repeat the original
+generator command with `--refresh-transport`. This explicit option requires
+exact equality with its audited JSON and a still-preview-only full script;
+JSON and review CSV remain untouched. Normal generation never overwrites files.
+The SQL template is
+[018_load_po_distribution_reference.sql](data/018_load_po_distribution_reference.sql).
+The five-part country/system/PO/line/distribution identity preserves legitimate
+allocations even when their project/site agree but tasks differ. Missing
+allocation keys or conflicting snapshots stop the handoff, not an arbitrary
+choice or overwrite. Source data belongs outside the repository.
+
+Migration 022 adds the separate reference table and run-scoped assessment
+allocation-review JSON, preserves absent member quantity/unit prices as NULL,
+and explicitly enables the existing potential-bundling review category on apply.
+It does not change CAPEX/OPEX recommendations, confirmed coding, Project/PO-line
+fields, or historical result rows. No schema/import is executed by generating
+the handoff. Migration 021 and the old remaining-table load stay paused.
+
+Worker `--distribution-bundling` is separately opt-in, requires governed SQL
+references, and only groups supported current-run invoice allocations sharing
+task, site, project, country, system and currency. It never duplicates a full
+invoice amount into multiple distributions, sums PO commitments, or invents
+split amounts. Missing/ambiguous invoice allocation identifiers produce explicit
+review evidence in SQL/HTML. See the
+[E2E demo instructions](../docs/capex/adf-end-to-end-demo-script.md).
+
+### POPA extract and confirmed-coding boundary
+
+Versioned periodic extracts are sufficient for the current POC; a daily feed
+is not a prerequisite for demonstrating reference matching and current-run
+bundling. Extracts must cover the actual demo invoice projects, sites and
+PO/header/line/distribution identities, with source system, country and
+snapshot provenance. Refresh before rehearsals when that context changes.
+
+The supplied mapping distinguishes `Type_Order=4` PO allocations from
+`Type_Order=3` invoice distributions. For invoice rows, `Invoice_Amount` and
+`PO_Invoice_Amount` represent distribution amounts, not invoice header totals.
+`Has_Matching_PO` describes PO matching, not approval. A distribution number
+alone is not a globally unique approved-coding ID.
+
+`prep.CodingDistribution` represents approved invoice coding. Its current
+schema links distributions to an invoice, not an individual invoice line,
+and requires real `ApproverID` and `ApprovalDate` values. The authoritative
+invoice-coding status, source allocation identity, approval fields and their
+owning POPA/AP/ERP view remain to be confirmed. Neither PO allocations, model
+suggestions, source `Created_By`, nor local HTML feedback establish approval.
+Do not fabricate these fields or load raw PO allocations into this table.
+Historical invoice coding and analyst-confirmed review history are separate
+evidence sources; neither is included in current-run financial bundle totals.
+
+## Read-only E2E prerequisite report
+
+Run [validate_capex_e2e_prerequisites.sql](validation/validate_capex_e2e_prerequisites.sql)
+in `cict-ai-cus-sqldb` before the next governed run. It needs no workflow ID.
+The report covers schema/feature columns, regional task and EU asset catalogs,
+the seven primary categories, USD policies and budget FX, repair/ARO/exclusion
+references, POPA/input counts, and visible worker-role/grant metadata.
+Its assessment date defaults to the current UTC date; set `@PolicyAsOfDate` to
+the intended assessment date if different.
+
+This is SELECT-only, with no table changes, data loads, policy activation or
+workflow/model execution. All 21 sections appear in **one final result grid**,
+including each section's row count and full `ResultsJson`. Export/copy the
+entire grid, including that JSON column, rather than only the summary row.
+`RESULTS_REQUIRE_REVIEW` means the query ran, not that its prerequisites passed.
+An empty result is preserved as `[]`; it can mean an empty required catalog or,
+for role metadata, no visible memberships. SQL's NULL representation of an empty
+JSON subquery is normalized to `[]`; SQL exceptions and malformed non-NULL JSON
+still report errors. The duplicate-task check always returns an explicit
+`DuplicateTaskCodeGroups` count; zero means no duplicated code within a
+region/source-sheet catalog.
+
+Missing objects/columns may mean missing metadata visibility; query failures
+are returned explicitly as `QUERY_ERROR` and counted so later checks can still
+run. A zero query-error count is not a readiness
+approval: inspect missing/empty/disabled results and reference applicability.
+Worker grants reported under the analyst's login do not prove effective runtime
+permissions. Only the existing private worker can establish those independently.
+The paused POPA schema is informational, not an instruction to apply migration
+021. Canadian MACS/CTI selection remains unresolved; allocation-supported
+potential bundling requires the separate opt-in handoff above.
+
 ## Canadian TaskMaster handoff (prepared, not executed)
 
 [016_import_canada_task_master.sql](data/016_import_canada_task_master.sql)
@@ -31,17 +151,19 @@ never overwritten or automatically retired. Review CSV columns must be imported
 as text to retain codes/accounts; source JSON/SQL retain their exact string types.
 
 **Not enabled by this import:** selecting the MACS versus CTI catalog for a
-Canadian invoice. The current US-only loader must not be portrayed as using this
-new reference data. Confirm the authoritative source-system identifier and
-complete physical schema before enabling Canada inference; an unknown catalog
-must result in Review, never a US/MACS/CTI guess. No live SQL is executed by the
+Canadian invoice. The updated SQL-backed worker reads the two published Canadian
+source sheets independently, without merging same-code meanings. EC-series
+projects select CTI; authoritative source context selects MACS/CTI unless it
+conflicts with the project evidence. The user approved a temporary, disclosed
+non-EC-project-to-MACS POC assumption on November 23. Missing/conflicting evidence
+produces catalog-labelled candidates with Review and no single selected task.
+Both snapshots are captured and rechecked before persistence. No live SQL is executed by the
 generator, and no source workbook/data is committed into the repository.
 
-The ADF worker now explicitly routes invoices identified as `CA`, `CAN` or
-`Canada` to reference Review before classification, including SQL-governed and
-conditional-demo modes. No US task or EU asset-class fallback is permitted for
-those invoices while Canadian catalog routing is not enabled. Their source lines
-remain in the output and retain USD conversion evidence in SQL-governed mode.
+Invoices identified as `CA`, `CAN` or `Canada` use this catalog-routing path when
+Canadian SQL snapshots and SQL-governed mode are available; other modes retain reference Review.
+No US task or EU asset-class fallback is permitted. Their source lines remain
+in the output and retain USD conversion evidence in SQL-governed mode.
 This safeguard is a local repository change, not a deployed worker update.
 
 ## NA POPA four-table context load (prepared, not executed)

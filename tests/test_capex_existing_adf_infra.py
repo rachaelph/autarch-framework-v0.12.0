@@ -10,8 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from autarch.capex.demo_v2_intake import SOURCE_FILES
-
 ROOT = Path(__file__).resolve().parents[1]
 AZ = shutil.which("az")
 PWSH = shutil.which("pwsh")
@@ -156,23 +154,47 @@ def test_only_approved_adf_assets_are_declared_with_opt_in_credential(template):
     guard = stages["RequireProcessingOptIn"]
     assert guard["typeProperties"]["expression"]["value"] == "@pipeline().parameters.processInvoices"
     assert guard["typeProperties"]["ifFalseActivities"][0]["typeProperties"]["errorCode"] == "CAPEX_PROCESSING_NOT_ENABLED"
-    assert stages["SelectDemoFiles"]["dependsOn"][0]["activity"] == "RequireProcessingOptIn"
+    for name in ("SelectEuropeFiles", "SelectNorthAmericaFiles"):
+        assert stages[name]["dependsOn"][0]["activity"] == "RequireProcessingOptIn"
 
 
-def test_binary_dataset_preserves_input_defaults_and_reuses_linked_service(template):
+def test_regional_discovery_and_worker_share_input_locations_without_filename_allowlist(template):
     dataset = next(
         item["properties"] for item in template["resources"] if item["type"].endswith("/datasets")
     )
     assert dataset["type"] == "Binary"
     assert dataset["linkedServiceName"]["referenceName"] == "ls_capex_landing_blob"
-    assert dataset["parameters"]["folderPath"]["defaultValue"] == "capex/input"
+    assert dataset["parameters"]["folderPath"]["defaultValue"] == "capex/invoices"
     assert dataset["parameters"]["fileName"]["defaultValue"] == ""
     assert dataset["typeProperties"]["location"]["container"] == "landing"
     assert dataset["typeProperties"]["location"]["folderPath"]["value"] == "@dataset().folderPath"
     expression = template["variables"]["fileFilter"]
-    assert "equals(item().type, 'File')" in expression
-    assert set(re.findall(r"'([^']+\.(?:zip|xlsx))'", expression)) == set(SOURCE_FILES)
-    assert activities(template)["RequireAllSources"]["typeProperties"]["ifFalseActivities"][0]["type"] == "Fail"
+    assert expression == "@equals(item().type, 'File')"
+    stages = activities(template)
+    for region, discovery, selection in (
+        ("eur", "DiscoverEuropeSources", "SelectEuropeFiles"),
+        ("na", "DiscoverNorthAmericaSources", "SelectNorthAmericaFiles"),
+    ):
+        properties = stages[discovery]["typeProperties"]
+        assert properties["dataset"]["parameters"]["folderPath"] == f"capex/invoices/{region}"
+        assert properties["storeSettings"]["recursive"] is False
+        assert stages[selection]["typeProperties"]["items"]["value"] == (
+            f"@activity('{discovery}').output.childItems"
+        )
+    guard = stages["RequireInvoiceSources"]
+    assert {item["activity"] for item in guard["dependsOn"]} == {
+        "SelectEuropeFiles", "SelectNorthAmericaFiles",
+    }
+    assert guard["typeProperties"]["expression"]["value"] == (
+        "@greater(add(length(activity('SelectEuropeFiles').output.value), "
+        "length(activity('SelectNorthAmericaFiles').output.value)), 0)"
+    )
+    assert guard["typeProperties"]["ifFalseActivities"][0]["type"] == "Fail"
+    assert stages["ReadExistingJob"]["dependsOn"][0]["activity"] == "RequireInvoiceSources"
+    arguments = template["variables"]["executionTemplate"]["containers"][0]["args"]
+    assert "/landing/capex/invoices" in arguments
+    assert "--regional-inputs" in arguments
+    assert "/landing/capex/input'" not in arguments
 
 
 def test_identity_attachment_preserves_factory_configuration_without_rbac(tmp_path):
@@ -214,6 +236,8 @@ def test_override_has_pinned_worker_image_references_and_sql_extraction_opt_ins(
         "AZURE_CLIENT_ID", "AZURE_OPENAI_ENDPOINT", "CAPEX_SQL_SERVER", "CAPEX_SQL_DATABASE",
     }
     assert "--sql-persist" in container["args"]
+    assert "--html-output-base-uri" in container["args"]
+    assert "/landing/capex/output/html" in container["args"]
     assert "--fresh-pdf-extraction" in container["args"]
     assert template["parameters"]["pdfRecommendationMode"]["defaultValue"] == "strict"
     assert template["parameters"]["pdfRecommendationMode"]["allowedValues"] == ["strict", "provisional-demo"]

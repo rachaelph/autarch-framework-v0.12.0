@@ -7,7 +7,7 @@ import io
 import math
 import re
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ..contracts import Action, ActionResult
@@ -180,6 +180,8 @@ def parse_abbyy_archive(
     *,
     max_csv_bytes: int = _DEFAULT_MAX_CSV_BYTES,
     preserve_missing_numbers: bool = False,
+    allow_template_routing: bool = False,
+    allow_duplicate_positions: bool = False,
 ) -> Dict[str, Any]:
     """Parse one ABBYY ZIP without extracting files or invoking a model."""
     source_path = Path(path)
@@ -204,7 +206,7 @@ def parse_abbyy_archive(
                 label="invoice header CSV",
                 predicate=lambda name: (
                     name.lower().endswith(".csv")
-                    and name.startswith("Non-Trade Invoices")
+                    and "non-trade invoices" in name.casefold()
                     and "Line Items" not in name
                 ),
             )
@@ -277,10 +279,15 @@ def parse_abbyy_archive(
         "Invoice Number",
         record="invoice header",
     )
-    country = _required_text(
-        header,
-        "Business Unit/Country",
-        record="invoice header",
+    original_country = str(header.get("Business Unit/Country") or "").strip()
+    template = re.search(
+        r"\bCA_(MACS|CTI01)\b", PurePosixPath(header_member).name, re.IGNORECASE,
+    ) if allow_template_routing else None
+    if template and original_country and original_country.casefold() not in {"ca", "can", "canada"}:
+        raise ABBYYPackageError("Canadian export class conflicts with the original invoice country.")
+    country_from_template = not original_country and template is not None
+    country = "CA" if country_from_template else _required_text(
+        header, "Business Unit/Country", record="invoice header",
     )
     currency = _required_text(
         header,
@@ -313,6 +320,7 @@ def parse_abbyy_archive(
 
     lines: List[Dict[str, Any]] = []
     line_ids = set()
+    duplicate_positions = set()
 
     for index, row in enumerate(line_rows, start=1):
         record = f"line {index}"
@@ -323,9 +331,11 @@ def parse_abbyy_archive(
         )
         line_id = str(row.get("Position") or index).strip()
         if line_id in line_ids:
-            raise ABBYYPackageError(
-                f"ABBYY line identifier is duplicated: {line_id}"
-            )
+            if not allow_duplicate_positions:
+                raise ABBYYPackageError(
+                    f"ABBYY line identifier is duplicated: {line_id}"
+                )
+            duplicate_positions.add(line_id)
         line_ids.add(line_id)
 
         amount_field = (
@@ -404,6 +414,11 @@ def parse_abbyy_archive(
         ).strip(),
         "vendor": vendor,
         "country": country,
+        "original_country": original_country,
+        "country_from_template": country_from_template,
+        "source_template": header_member if template is not None else None,
+        "source_catalog": ("MACS" if template.group(1).upper() == "MACS" else "CTI") if template else None,
+        "duplicate_positions": sorted(duplicate_positions),
         "region": (
             "North America"
             if country.upper() in _US_COUNTRIES
@@ -423,6 +438,7 @@ def parse_abbyy_archive(
             for key in (
                 "Customer PO", "Customer PO Number", "Customer Purchase Order",
                 "Customer Purchase Order Number", "Purchase Order Number", "PO Number", "Work Order Number",
+                "AFE Number", "Project Number",
             )
             if header.get(key) and str(header[key]).strip()
         },

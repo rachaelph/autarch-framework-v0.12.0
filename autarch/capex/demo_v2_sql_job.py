@@ -166,7 +166,9 @@ def _preserved(actual: object, effective: object, label: str) -> None:
         _same(actual, effective, label)
 
 
-def _task_master(rows: Sequence[Row]) -> TaskMasterSnapshot:
+def _task_master(
+    rows: Sequence[Row], *, region_code: Literal["US", "CA"] = "US",
+) -> TaskMasterSnapshot:
     if not rows:
         raise ValueError("Active SQL TaskMaster is empty")
     rows = sorted(rows, key=lambda row: _text(row, "taskCode"))
@@ -175,7 +177,7 @@ def _task_master(rows: Sequence[Row]) -> TaskMasterSnapshot:
         for field in ("regionCode", "sourceFile", "sourceSheet", "sourceVersion", "sourceSha256"):
             _same(row[field], first[field], f"TaskMaster.{field}")
         _same(row["active"], True, "TaskMaster.active")
-        _same(row["regionCode"], "US", "TaskMaster.regionCode")
+        _same(row["regionCode"], region_code, "TaskMaster.regionCode")
     tasks = []
     for row in rows:
         payload = {
@@ -189,7 +191,9 @@ def _task_master(rows: Sequence[Row]) -> TaskMasterSnapshot:
         )
         tasks.append(TaskReferenceEntry.model_validate(payload))
     return TaskMasterSnapshot.model_validate(dict(
-        snapshotId=f"sql-us-{_text(first, 'sourceVersion')}",
+        snapshotId=f"sql-{region_code.lower()}-{_text(first, 'sourceSheet')}-{_text(first, 'sourceVersion')}"
+            if region_code == "CA" else f"sql-us-{_text(first, 'sourceVersion')}",
+        regionCode=region_code,
         source=dict(fileName=first["sourceFile"], sheetName=first["sourceSheet"],
                     sourceVersion=first["sourceVersion"], sha256=_text(first, "sourceSha256").upper()),
         totalSourceRows=len(rows), activeTaskCount=len(tasks), tasks=tasks,

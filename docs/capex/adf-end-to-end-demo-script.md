@@ -6,6 +6,286 @@
 > The model recommends. Application code validates and persists.
 > The analyst reviews and decides. No ERP posting occurs.
 
+## Category corrections (awaiting fresh live verification)
+
+Supporting `PO_REFERENCE` exports now expose their original `Order Number`
+values to Nuvolo recognition using source-file/row-qualified PO keys. Invoice
+POs, PO-line identities, allocations, totals and `Order Checked` approvals are
+not inferred from them. Conflicting/malformed FWKD/FFX references still flag
+Nuvolo but leave the numeric work order unresolved for review.
+
+Potential bundling review is distinct from a recorded allocation-backed group.
+The enabled SQL category may be suggested for source-supported related asset,
+component or acquisition/installation costs of capitalizable nature, including
+below-threshold lines; their accounting recommendations do not change.
+Keywords, matching classifications and batches of independent units alone are
+insufficient. Source citations stay within the same invoice/package and region;
+Europe, Canada and US must not be combined. EU asset/source review does not use
+NA PO distributions as EU allocation authority. An inapplicable regional
+distribution check is not displayed as an evaluated financial grouping.
+
+The accounting prompt explicitly distinguishes positive OPEX evidence from
+missing capital evidence, routine repainting from qualifying improvement, and
+new-asset installation from unresolved relocation/disposal attribution. These
+semantic decisions require fresh source-grounded live verification; unit tests
+do not establish that the model made the right business judgment.
+
+An invalid task response receives at most one audited correction using the
+identical per-line candidate set and original evidence. The rejected raw
+response remains in the audit; candidates are never widened or substituted.
+A second invalid response stops the run before final SQL/report publication.
+
+**Current live verification:** the cj1w processing run failed on an
+out-of-candidate task code. After resolving the stale CLI authentication cache,
+corrected image cj1x passed build, source-probe and official Azure validation,
+then was deployed to the existing pipeline only. Approved run
+`aa6c301a-6352-4d14-8cc9-e53c87aafed7` subsequently failed. Until a corrected
+run's actual SQL and report readback passes, the earlier HTML remains historical and must not
+be presented as the corrected result. This continuation requires no new SQL
+tables.
+
+That run subsequently failed category validation before final publication:
+the model copied two identities incorrectly, then corrupted an accented source
+quotation on retry. The next candidate supplies readable Unicode and each
+line's exact source description with identity-specific feedback. Wrong identities,
+invented/transformed quotations and a second invalid response remain rejected.
+No successful corrected HTML is claimed until the next live run is verified.
+
+The cj1y candidate subsequently passed 308 affected tests, fresh source proof,
+official deployment validation and a real-model replay of all 27 category
+identities/quotations in one call with no validation error. It was deployed to
+the existing pipeline only. Fresh approved processing run
+`f896c42c-2807-4902-871c-154c702788d0` failed before final SQL/HTML: ambiguous
+mixed teardown/new-work-surface costs carried established maintenance/exclusion
+flags without the required exclusion citations. The next candidate clarifies
+that uncertain screening remains REVIEW with no established flags, supplies
+each active exclusion's exact SQL citation and retains strict rejection.
+Unspecified relocation likewise remains REVIEW unless the source establishes
+qualifying asset attribution; nearby new furniture/flooring is not proof.
+All 312 affected tests pass. Fresh-image validation, real-model replay and
+completed SQL/HTML readback still gate completion. No new SQL tables are needed.
+
+The stronger cj21 image passed fresh source/model probes and the official
+validation workflow and was deployed to the existing pipeline only. Approved
+run `fd38cf0d-f81e-488d-8132-8a9b26c8c27f` failed potential-tag source validation. The private replay
+verified uncertain relocation and teardown as REVIEW, not established expense;
+it was not a persisted E2E result. Final SQL, source and actual HTML verification
+remain required. The new cj22 candidate supplies exact description/identity
+constraints to potential screening. Every line must be returned, including
+untagged lines; shipping hazards and quantity/price-expanded page quotations
+are not original line evidence or proof of ARO retirement. Strict validation
+and the two-response limit remain. All 316 affected tests pass.
+
+Cj22 subsequently passed its 27-line real-model potential-screening replay
+in one call with no validation errors, fresh 60-source proof and official
+Azure validation. Deployment was then denied because the account's effective
+permissions had returned to read-only. The published pipeline remains cj21;
+no cj22 processing run was submitted. Approved PIM access/session refresh,
+deployment and a successful full SQL/HTML readback are still required.
+
+The morning CLI refresh subsequently restored Contributor access. Unchanged
+cj22 hashes and core/structured deployment validation were rechecked, and
+pipeline-only deployment succeeded. Approved full run
+`9d5ea44e-635b-4763-9da1-42fa951076c0` is in progress; final current-run
+SQL/source/HTML and browser readback still gate completion.
+
+The morning run failed before invoice processing on an initial SQL login
+timeout. The database is serverless with a 60-minute auto-pause setting;
+Azure health is Available. A worker-side read-only SQL readiness query
+subsequently passed and confirmed zero assessments for that failed run.
+The SQL-ready retry `94dc9382-02a7-4a9e-9159-1020a3005939` is in progress.
+For a demo after an idle period, confirm SQL readiness before submitting
+billable invoice processing; do not change firewall/network rules to work
+around a timeout or call an unverified run complete.
+
+The SQL-ready retry subsequently failed accounting citation validation on
+two repainting lines: valid routine-maintenance exclusions established OPEX,
+but a separate repair-indicator flag lacked its own applicable citation.
+Cj23 makes indicator citations explicit and permits leaving that unproven
+catalog flag false without changing independently established OPEX/exclusions.
+All 320 affected tests pass. Fresh image/model validation, deployment and
+completed current-run SQL/HTML verification remain required.
+
+Cj23 then passed fresh 60-source proof, the three-line real-model repainting
+replay (one call, no validation errors) and the official validation workflow.
+Pipeline-only deployment succeeded. Approved full run
+`afda17dd-1745-4377-a8e2-1507ca3676f1` failed potential-tag validation before
+publication: the model borrowed evidence from separate European invoices
+sharing a ledger prefix, on both responses. No completed corrected report is
+claimed. SQL-governed potential screening now isolates each invoice/package
+per audited request; source/citation validation remains strict and legacy
+non-SQL batching is unchanged. 323 affected tests pass. This new candidate
+still requires fresh build/model/source proof, official validation, deployment
+and final persisted SQL/source/HTML/browser verification.
+
+Cj24 then passed fresh 60-source proof and the real-model isolated replay:
+16 original invoices/packages, 27 lines, 16 calls and zero validation errors.
+Official revalidation and pipeline-only deployment succeed. Approved full run
+`33138dd5-3266-41c7-b639-5568da461114` passed all model stages, but SQL
+persistence rolled back because original invoice 001413 has no prep.Invoice
+header. Independent readback confirms zero assessments committed. No new SQL
+tables are needed. The runtime lacks invoice INSERT permission, and the
+signed-in terminal cannot access SQL over the blocked public path.
+
+**Required administrator action:** run
+[`load_capex_nuvolo_source_invoice_header.sql`](../../sql/admin/load_capex_nuvolo_source_invoice_header.sql)
+in `cict-ai-cus-sqldb` using the existing approved private SQL connection.
+This source-only, conflict-checking query inserts the missing TRANSPAL invoice
+header without changing permissions, inventing allocations or creating tables.
+Expect `NUVOLO_SOURCE_HEADER_READY`. Then verify the exact row and submit one
+fresh full run; final SQL/HTML/browser acceptance still gates completion.
+
+The administrator load now succeeds. Independent worker
+`capex-task-determination-proof-5g8f4cb` verifies every original header field and
+workorder 7260914. Fresh SQL-ready run
+`cbe2501e-f162-4c4b-8c73-718c8ac31bd3` is in progress; the previous failed run
+remains historical and is not relabeled successful.
+
+HTML counts identify source invoice packages and financial lines separately.
+Allocation-review counts are line counts, not invoice or potential-group counts.
+Ledger/PDF supplier/invoice-number overlap remains subject to source
+reconciliation, not an assumed additional invoice or silently merged spend.
+JC normalization pairs `Cur Cod` with a populated `LT 2 Amount`; otherwise it
+uses `LT 1 Amount`. Both original ledger amounts and the selected field remain
+in source references. The verified Gilbarco 20294 row has EUR 2,157 in LT 2,
+matching the original PDF; LT 1 is 16,123.79 and must not be presented as EUR.
+When the original PDF and ledger match uniquely on original invoice number,
+supplier, region, currency and total, the PDF supplies the charge lines and the
+ledger is retained as supporting evidence, not duplicate expenditure. Multiple
+matching PDFs fail reconciliation instead of choosing arbitrarily.
+
+## Regional invoice intake
+
+The November 23 live attempt found loose exports rather than ZIP-only inputs.
+The continuation now discovers files recursively in `invoices/eur` and
+`invoices/na`, groups each ABBYY header/Line Items/related CSV/JSON export with its
+own PDF when available, and preserves every original member URI/hash/byte count.
+Nested ABBYY page JPGs are preserved as supporting evidence, not extra invoices.
+Repeated original `Position` values in these loose exports are retained in
+source evidence, not deduplicated. Unique workflow line IDs remain derived from
+CSV row order; duplicate source positions require review and do not establish
+PO-line identities. The generic ABBYY adapter remains strict by default.
+Original files are unchanged; run-specific derived ZIPs support the existing
+normalizer and PDF extractor. Multiple headers/PDFs or orphaned files fail
+explicitly rather than being silently omitted. Existing XLSX/ZIP inputs remain
+supported, including nested files.
+
+The observed Canadian `CA_MACS`/`CA_CTI01` export classes have blank country
+cells and no original PDFs. Their recognized ABBYY export class supplies
+disclosed Canadian/catalog routing, never the vendor/PDF filename or CAD alone.
+Original blank country is retained in evidence and requires review.
+CSV-only invoices retain all their supplied lines and receive task/accounting
+model recommendations, but no PDF vision call is invented. Missing-PDF/source
+verification warnings and original-file hashes appear in the HTML.
+HTML separates recorded groups, eligible single-line candidates, allocation
+reviews, and potential-bundling signals. Supporting-flag filters cover recorded
+repair/maintenance, Nuvolo, ARO, never-capitalize, and source-review evidence.
+Native Canadian task persistence validates codes against the explicitly
+selected CA sheet, never the batch's US catalog or a merged MACS/CTI catalog.
+Unresolved catalog routing stores an unresolved task, not an arbitrary code.
+ADF PDF extraction v8 explicitly serializes localized numbers with decimal
+points while keeping printed spelling in page quotes. Non-charge continuation
+text remains a description/note rather than an invented zero-value line.
+Schema-invalid output receives one audited source-grounded re-extraction,
+sharing the existing two-attempt maximum with arithmetic retries. A second
+invalid response stops the run; no coerced financial fallback is used.
+The inspected FERTB8 PDF has three priced charges and an unpriced installed
+software component. Its quantity/product identifiers must remain in cited
+document notes, never as an invented zero-cost charge. Vendor article numbers
+are not task codes. A PDF-level model probe must validate this distinction
+before another full E2E attempt.
+The ADF boundary now audits unambiguous one/two-digit decimal-comma
+representations, retaining the untouched model response and original quotes.
+Ambiguous three-digit comma values are rejected. Explicitly cited installed
+components with both price fields null become reviewed context notes, never
+zero-cost charges; unknown charge amounts still fail validation. Financial
+line references are remapped after retaining every component quote.
+Missing note citations can be supplied deterministically only when the note
+matches complete original PDF text lines on a known page (ignoring whitespace
+and decorative outer asterisks). The quote is copied from the original PDF
+text and audited as such. A quoted excerpt inside narration must also match
+complete original text lines; only the matched original text replaces the
+narration in decision inputs. Duplicate uncited component narration is replaced
+with the already-cited unpriced-component context. Original narration remains
+in the untouched response and normalization audit. Unsupported guesses, partial
+statements and source-text mismatches remain unresolved; no page or quote is invented.
+The ADF entry point uses the repository's existing resilient provider wrapper.
+Transient Azure OpenAI failures receive bounded transport retries (three total
+attempts by default, with backoff); terminal errors still fail explicitly.
+Transport recovery does not alter invoice values, bypass extraction validation
+or grant extra schema/source-correction attempts.
+Task retrieval accepts case/diacritic/punctuation variants only when they
+uniquely match one label within the supplied regional catalog. Original model
+responses remain untouched; ambiguous or unrelated labels fail with an audited
+validation error. This does not select a different catalog or invent a task code.
+EU asset-class menus omit classes ineligible for every invoice line. An invalid
+model selection is audited and receives one bounded correction against the
+original source and each line's unchanged eligible codes/evidence. Both responses
+remain recorded; a second invalid response still fails. No code is substituted
+and no financial value is changed to pass validation.
+
+Verified regional run `2cb29837-80f9-427e-beb8-b0bfca9a89bb` succeeded on
+November 23. Readback verified all 60 original files, 17 invoice packages and
+28 financial lines, including 17 native NA task suggestions and 11 native EU
+asset-class suggestions linked to 28 SQL assessments. The actual recorded HTML
+is uploaded at `landing/capex/output/html/2cb29837-80f9-427e-beb8-b0bfca9a89bb/review.html`;
+its Blob bytes, embedded workflow/snapshot hashes and twelve browser filter
+cases were verified. Seven non-invoice workbook records remain excluded.
+Two descriptions (`TLG system` and `ET`) remain awaiting classification because
+the source does not establish the spend's nature; no category is guessed.
+There are zero recorded bundle groups, 17 allocation/bundling reviews and 18
+keyword signals. Keyword signals are not groups, and missing authoritative
+PO-line allocation identities must not be replaced with invented financial
+bundles. These results are suggestions, not Finance approval or ERP posting.
+Loose-export manifests identify header/charge exports, PO/tax/supporting CSVs,
+OCR JSON, PDF evidence and page images. Supporting CSV row counts and exact
+records are visible in HTML with their source hashes. These are evidence only:
+PO totals are not invoice spend, `Order Checked` is not accounting approval,
+multiple PO references remain unresolved, and no PO-line allocation is inferred.
+
+The existing `pl_capex_intake_check` now discovers direct files in the `landing`
+container at `capex/invoices/eur` (Europe) and `capex/invoices/na` (US and Canada).
+Its worker override uses `--input-base-uri` ending in `/landing/capex/invoices`
+with `--regional-inputs`, so the worker enumerates the same two folders instead
+of reading the four historical filenames. Neither stage reads `capex/input`
+in this regional configuration. Nested folders and output folders are not inputs.
+
+Both discovery activities must succeed. At least one direct file across the two
+folders is required; one region may be empty. Each discovered file must use an
+existing supported adapter: ABBYY ZIP or JC XLSX workbook. Unsupported formats
+(including standalone PDF, JSON and CSV) fail explicitly before intake artifacts
+or model calls; they are not silently skipped or treated as supported invoices.
+ZIP/XLSX extensions do not guarantee that their internal schema is supported.
+Duplicate source bytes or invoice package identities fail rather than overwrite.
+The intake manifest records each exact regional source URI and content hash.
+Invoice country/region must agree with the regional folder. Regional asset-class
+routing uses an intake-owned folder marker, not the file extension; historical
+runs without that marker retain their existing routing. Canadian ABBYY business-unit
+country values are retained as `CA`, preventing the legacy adapter's broad
+non-US-to-Europe label from bypassing the Canadian Review safeguard.
+
+`--regional-inputs` is opt-in for local/historical runs; without it the four-source
+rehearsal remains available. Deploy the updated worker image and ADF template
+together. This change does not deploy Azure resources or verify the actual folder
+contents. Blob enumeration requires the existing identity to have list access.
+Processing remains opt-in via `processInvoices=true`.
+
+The `na` folder does not identify a Canadian task catalog; neither CAD currency
+nor the shared folder selects it. The SQL-backed worker reads active published
+Canadian tasks separately from `Task Type - MACS` and `Task Type - CTI`.
+An EC-series project (for example `27EC0008`) selects CTI. Explicit MACS/CTI
+source context selects its named catalog; conflicting EC/MACS or mixed source/
+project evidence requires Review. On November 23 the user approved a **temporary
+POC assumption** that a known non-EC project selects MACS. That assumption is
+disclosed in the result and HTML and requires analyst review; it is not a
+confirmed production convention. Missing/unrecognized project and source context
+produces separate catalog-labelled model suggestions with no selected task and
+Review status. A missing/invalid Canadian SQL catalog fails before inference;
+JSON-only and non-SQL-governed modes preserve reference Review for Canada.
+US tasks must not be used as a fallback. The older Project/PO-line POPA load
+remains paused; the separately approved distribution-reference approach below
+does not authorize that load.
+
 ## USD-only assessment amounts (repository change; not deployed)
 
 The SQL-governed workflow (`--sql-persist --governed-sql-references`) uses
@@ -37,12 +317,193 @@ this repository change. Authoritative project/site exceptions and bundling remai
 deferred until their required context is available. Older JSON-only rehearsal
 modes are not the SQL-governed workflow and do not establish USD-policy results.
 
-## Preparing translation for externally extracted line items
+## Slides 2-4: keyword signals, not automatic accounting decisions
 
-### POPA-independent analyst visual
+The POC uses `CAPEX_Microsoft_AI_POC_V3 nov 11.pptx` as follows:
 
-**Paused, unvalidated prototype; not a current demo deliverable.** Do not treat
-the following export instructions as a validated or deployed review application.
+- **Slide 2:** Labor, Installation, Electrical, and Travel / displacement fee
+  support `POTENTIAL_BUNDLING` screening. The prompt includes the four reviewed
+  phrases and slide-specific reference IDs, including in SQL-governed mode.
+  Equivalent wording/languages may match, but evidence quotes must be original
+  invoice-line text. A keyword signal is not a group, threshold exception,
+  commitment amount or `CAPEX_POTENTIAL_BUNDLING` primary classification.
+- **Slide 3:** the 22 ARO phrases in
+  [`008_seed_aro_indicators.sql`](../../sql/data/008_seed_aro_indicators.sql)
+  cover five signal groups. SQL-governed screening cites active
+  `ref.AROIndicator` rows and their removal/closure-context requirements.
+  Generic cleaning, testing, fencing, backfill or repair wording alone does not
+  establish an obligation. ARO screening supports the slide-1 ARO tag where
+  justified; confirmed Nuvolo primary-category precedence remains unchanged.
+- **Slide 4:** the 31 repair/maintenance/OPEX phrases in
+  [`007_seed_potential_repair_maintenance_indicators.sql`](../../sql/data/007_seed_potential_repair_maintenance_indicators.sql)
+  cover six groups. SQL-governed accounting and screening use
+  `ref.RepairMaintenanceIndicator` and its review rules. Qualifying replacements,
+  improvements and directly attributable installation costs must be considered;
+  "repair", "inspection", "removal", labor or travel alone never forces OPEX.
+
+Supporting tags can coexist, including routine-service and potential-bundling
+signals on the same line. They are not additional primary categories. Every
+SQL-governed tag requires the applicable supplied reference ID, its own line's
+original quote, and contextual rationale; supporting quotes may use only the
+same invoice. The HTML exposes these signals and their evidence independently
+from the primary category and actual recorded groups.
+
+Keyword screening alone does not enable bundle formation or sum PO commitments
+with invoiced expenditure. Actual allocation-supported candidates use the
+separate, explicit distribution mode below. No SQL import or deployment is
+performed by these repository changes.
+
+## Allocation-supported potential bundling (approved approach; not deployed)
+
+**November 23 SQL handoff status (user-reported):** migration 022 returned
+`APPLIED`; the distribution load reconciled to 1,378 rows (1,228 US and
+150 Canada). The user subsequently confirmed the post-load validation was good.
+This completes the reference-data handoff, not worker deployment or a new E2E
+run. The generated load includes bounded standalone preview parts for query
+editors that truncate large submissions; preview all parts before applying any.
+
+**November 23 rehearsal readiness:** 372 targeted offline tests passed, with
+one unrelated pre-existing verification-query test deselected. Read-only Blob
+inventory of `landing/capex/invoices/` returned `403 AuthorizationFailure`;
+the current regional files and their original allocation identifiers have not
+been verified through this access path. Do not substitute the older local
+four-source preview or claim a new E2E run. No updated deployment or paid model
+run was started during this readiness check.
+
+Enable `--distribution-bundling` only with `--sql-persist
+--governed-sql-references`, after DBA review of migration
+[`022_create_po_distribution_reference.sql`](../../sql/migrations/022_create_po_distribution_reference.sql)
+and the preview-first
+[`018_load_po_distribution_reference.sql`](../../sql/data/018_load_po_distribution_reference.sql)
+handoff. ADF exposes `distributionBundling=false` by default; setting it true
+requires `governedSqlReferences=true`. The worker fails before invoice inference
+if references/schema/permissions or the potential-bundling category are not ready.
+
+`ref.PurchaseOrderDistribution` preserves each PO/line/distribution with its
+country and source-system identity, project/site/task, and source provenance.
+It is PO reference evidence, **not confirmed invoice coding**. The worker writes
+a run-scoped `po-distribution-snapshot.json` and rejects reference drift before
+SQL persistence. It never populates invoice-coding distributions or copies one
+allocation's task into a whole PO line.
+
+The normalized line's original `sourcePoLineNumber`, optional
+`sourcePoDistributionNumber` and optional `sourcePoSystem`, plus its original
+PO number, constrain exact matching. Invoice-line ordinal is **not** a PO-line
+number. Missing PO-line identity, multiple allocations (even with the same task),
+unknown explicit distributions, incomplete task/site/project, or conflicting
+suggested versus existing task require review. A unique reference match is
+recorded separately from confirmed coding; it is not selected by a model guess,
+description similarity or arbitrary allocation ordering. Missing invoice
+allocation identifiers must be supplied from trustworthy source evidence; this
+feature does not invent them or expand production intake integration.
+
+Supported current-run invoice lines sharing task, project, site, currency,
+country and source system form potential-review groups. Different tasks remain
+separate even on the same PO/line/site/project. Each original line contributes
+its native amount once; unallocated split lines do not enter financial totals.
+Missing source quantity/unit price remains NULL, not quantity 1 or a guessed
+unit price. Original source amounts and approved USD conversion evidence remain
+available independently; native group totals are explicitly labeled native.
+
+No outstanding PO commitments, project budgets, future expenditure or historical
+invoice rows enter candidate totals. Groups do not establish one asset, Finance
+approval, a threshold exception or a changed CAPEX/OPEX recommendation. Their
+primary review category is `CAPEX_POTENTIAL_BUNDLING` only with supported recorded
+membership; keyword flags alone still cannot choose it. Nuvolo precedence and
+nature exclusions remain intact. Canadian financial grouping remains in review;
+the POC task-routing increment does not authorize financial grouping. The NA reference does not
+establish EU PO-allocation context.
+
+Each line's matched/candidate allocations and review rationale are stored in
+`capex.Assessment.PoDistributionReviewJson` with exact transactional readback and
+shown in HTML independently from suggested/confirmed coding. An unresolved
+allocation is **review required**, not "no potential bundle." The draft
+Project/PO-line migration 021 and its load remain paused.
+
+## EU invoice-language coverage supplied by Marie
+
+| Country | Expected invoice language(s) |
+|---|---|
+| Latvia | Latvian |
+| Lithuania | Lithuanian |
+| Estonia | Estonian |
+| Sweden | Swedish |
+| Norway | Norwegian |
+| Denmark | Danish |
+| Poland | Polish |
+| Ireland | English |
+| Germany | German |
+| Belgium | Dutch, French, German |
+| Luxembourg | French, German, Luxembourgish, English |
+| Netherlands | Dutch |
+
+This is a supplied coverage/rehearsal checklist, not a country-to-language routing
+rule or proof of deployed Translator support. Existing opt-in translation detects
+the actual line language and preserves original descriptions/quotes. Multilingual
+countries must not force a single source language. Verify the selected Translator
+deployment supports every required language, particularly Luxembourgish, before
+claiming full coverage; unsupported translation must fail visibly, not silently
+use a different language/model. No new translation wiring is enabled here.
+
+## HTML fixed-asset review output (implemented; not deployed)
+
+The existing ADF pipeline's worker override now includes
+`--html-output-base-uri https://cictaicusst.blob.core.windows.net/landing/capex/output/html`.
+After inference, validation and any requested SQL persistence succeed, the worker
+creates the self-contained page at:
+
+`landing/capex/output/html/<workflow-run-id>/review.html`
+
+It uses the final effective packages (including fresh extraction and translation,
+when enabled), not stale intake line counts or older workflow output. The HTML
+contains source identities, task/asset-class suggestions, recorded rationale,
+original and USD amounts with conversion status/provenance, and supplied bundle
+membership/rationale. It does not generate or alter classifications.
+
+The primary output filter has exactly the seven slide-1 categories: CAPEX,
+Nuvolo R&M, OPEX below threshold, OPEX by nature, CAPEX potential bundling,
+CAPEX: site information missing, and ARO tag. Only `CategorySuggestion` supplies
+the primary classification; legacy accounting outcome/recommendation fields are
+never substitutes. Missing classification is a pending status, not an eighth
+category. Region, review-state, bundle-evidence and text filters work offline.
+To populate the seven-category suggestions, use the existing
+`--sql-persist --governed-sql-references` mode (ADF deployment parameter
+`governedSqlReferences=true`). The HTML does not backfill categories from legacy
+accounting results when that mode was not used.
+
+Canadian catalog choices, temporary assumptions and cross-catalog candidates are
+shown with task evidence. The older POPA Project/PO-line load remains paused.
+Deferred bundling is explicitly **not evaluated**, not "no potential bundles."
+Only recorded groups are shown; HTML itself never invents or aggregates candidates.
+Distribution mode additionally shows possible/selected PO allocations and explicit
+allocation-review reasons; group totals include only their supported current-run
+invoice members.
+
+Each line and recorded group supports a Reviewed checkbox, Agree / Suggest
+correction / Need more information, proposed category/task/asset-class changes
+and notes. Feedback is scoped to the run/snapshot, stored only in the browser,
+and exported as JSON/CSV with original source/line/group identities and proposed
+corrections. Exports include hidden items. CSV cells are protected against
+spreadsheet-formula interpretation. These are unapproved demo annotations, not
+shared persistence, authenticated approval, SQL updates or automatic retraining.
+Reviewers should export feedback before closing/moving the downloaded file;
+browser storage may be unavailable or differ between local file locations.
+
+Publication uses the existing worker identity and exclusive Blob upload with
+`text/html; charset=utf-8` plus attachment disposition. No public hosting, SAS
+token, new storage resource, new ADF pipeline or database table is introduced.
+Authorized users download the page from private storage and open it locally.
+Original-source links still require their existing access. The downloaded page
+contains invoice data; handle it and feedback exports as controlled business data.
+
+`batch.json` is written only after HTML upload succeeds and includes
+`htmlReviewUri`, `htmlReviewSha256` and `htmlSnapshotSha256`. A render/upload error
+fails the worker, records `html-failure.json` when the output store is writable,
+and withholds the completion marker. SQL may already have committed; the failure
+artifact records that fact. Do not retry the same immutable run or assume an HTML
+failure rolled back SQL. Investigate the existing run before any new execution.
+Publish the updated worker image and ADF override together; neither deployment
+nor a live HTML upload is performed by this repository change.
 
 Export a self-contained HTML source preview from an existing intake:
 
@@ -52,12 +513,10 @@ python -m autarch.capex.demo_v2_review_visual `
   --output "<local directory>\fixed-asset-review.html"
 ```
 
-Open the HTML file locally. Region/category filters, source references and
-browser-local line-review notes work without another database or hosting.
-Feedback JSON/CSV exports preserve run, snapshot, invoice, line and source
-identities; they do not constitute authenticated approval or retrain a model.
-In source-preview mode, task/asset-class and accounting suggestions remain
-explicitly awaiting workflow, and bundling is not evaluated.
+Without a workflow result, this command produces a clearly labeled source
+preview: tasks and primary categories remain awaiting workflow and bundling is
+not evaluated. `--output` also accepts an authorized Azure Blob HTTPS URI and
+never overwrites an existing page.
 
 To show completed English interpretations, supply
 `--translation-report "<run directory>\translation.json"` from the existing
@@ -71,9 +530,13 @@ visual rejects failed or mismatched translation reports.
 An optional `--workflow-result` accepts the existing direct `DemoWorkflowResult`
 contract only when the successful output covers this exact intake run and every
 source line. Recorded recommendations and potential bundles remain unapproved.
-Do not substitute an older run, synthetic fixture, or ADF review envelope.
+Use automatic worker publication for fresh-extracted results whose line
+identities/counts differ from original intake. Do not substitute an older run,
+synthetic fixture, or ADF review envelope.
 The available local source samples are not evidence that the new NA/EU Azure
 folders were inventoried or processed. This visual is not deployed Power Apps.
+
+## Preparing translation for externally extracted line items
 
 **Local source preparation only; not deployed or live-verified.** Standard
 Azure Translator NMT is the provisional translation choice, not a new GPT
@@ -669,17 +1132,13 @@ provenance terminology should be cleaned up before release.
 
 ### Demo intake gates versus production intake
 
-`SelectDemoFiles` is the hardcoded allowlist for the four demonstration files.
-Production replaces it with supported-file/location rules or an event-driven
-arrival, while excluding outputs and preventing duplicate processing.
-
-`RequireAllSources` checks that all four expected demo sources were discovered.
-It prevents an accidentally incomplete rehearsal. Production does not wait for
-these four files: individual intake validates the arriving file's readiness,
-supported format and duplicate identity. A business-defined batch can instead
-validate a manifest or expected delivery count, with explicit missing-file
-handling. Do not block unrelated invoices unless complete-set processing is an
-actual business requirement.
+`SelectEuropeFiles` and `SelectNorthAmericaFiles` select direct files without a
+filename allowlist. `RequireInvoiceSources` requires at least one file across
+both regional folders. The worker validates supported source formats and
+duplicate identities before publishing intake. ADF discovery is a preflight,
+not a pinned delivery manifest: the worker records the actual source URIs/hashes
+it reads. Historical four-file counts elsewhere in this script describe past
+rehearsals, not expected counts for a new regional batch.
 
 ### What StartJob hands off to the worker
 
@@ -1047,8 +1506,9 @@ Do not claim that unrelated container folders were processed.
 
 **Show these activity groups after the approved update:**
 
-1. `DiscoverSources`, `RequireProcessingOptIn`, `SelectDemoFiles`,
-   `RequireAllSources`.
+1. `DiscoverEuropeSources`, `DiscoverNorthAmericaSources`,
+   `RequireProcessingOptIn`, `SelectEuropeFiles`, `SelectNorthAmericaFiles`,
+   `RequireInvoiceSources`.
 2. `ReadExistingJob`, `RequireSafeJobConfiguration`, `StartJob`,
    `RequireExecutionIdentity`.
 3. `WaitForExecution`, `RequireExecutionSucceeded`,
@@ -1056,8 +1516,8 @@ Do not claim that unrelated container folders were processed.
 
 **Say:**
 
-> ADF discovers the input folder and checks the four allowed filenames.
-> The worker independently reads that same allowlist; ADF is not copying
+> ADF discovers both regional input folders and checks that files are present.
+> The worker independently enumerates those same folders; ADF is not copying
 > PDFs through a Copy activity or sending invoice content to ARM.
 
 > Processing is deliberately opt-in. The pipeline's default is discovery

@@ -14,6 +14,7 @@ from autarch.capex import demo_v2_intake as intake
 from autarch.capex.demo_v2_contracts import DemoWorkflowRequest
 from autarch.capex.demo_v2_job import _package_from_payload
 from autarch.capex.demo_v2_normalization import JCWorkbookNormalizationResult
+from tests.test_abbyy_adapter import HEADER_FIELDS, LINE_FIELDS, csv_bytes, valid_header, valid_lines
 
 
 DATA = Path(__file__).resolve().parents[1] / "examples" / "data" / "capex"
@@ -42,6 +43,182 @@ def prepare(**overrides):
     args.update(overrides)
     result = intake.prepare_intake(**args)
     return result, written
+
+
+def loose_export(base, *, country, header_name, invoice_id):
+    base.mkdir(parents=True)
+    header = {**valid_header(), "Business Unit/Country": country, "Transaction id": invoice_id}
+    (base / header_name).write_bytes(csv_bytes(HEADER_FIELDS, [header]))
+    (base / "Line Items_1.csv").write_bytes(csv_bytes(LINE_FIELDS, valid_lines()))
+    (base / "original.pdf").write_bytes(b"%PDF-TEST-ONLY")
+    (base / "Taxes_1.csv").write_bytes(b"Tax\n")
+
+
+def test_nested_loose_exports_preserve_every_original_member_and_route_source_classes_with_review(tmp_path):
+    source = tmp_path / "input"
+    loose_export(source / "na" / "canadian invoice", country="",
+                 header_name="Non-Trade Invoices - CA_CTI01.csv", invoice_id="CA-TEST")
+    loose_export(source / "eur", country="DK",
+                 header_name="Invoice Processing Team - Non-Trade Invoices - EU.csv", invoice_id="EU-TEST")
+    manifest = intake.prepare_intake(
+        input_base_uri=str(source), output_base_uri=str(tmp_path / "output"),
+        workflow_run_id="loose-test", policy_version="test", regional_inputs=True,
+    )
+    assert manifest.package_count == 2 and len(manifest.sources) == 2
+    assert sum(len(item.original_members) for item in manifest.sources) == 8
+    for item in manifest.sources:
+        with zipfile.ZipFile(item.uri) as archive:
+            for member in item.original_members:
+                original = Path(member.uri).read_bytes()
+                assert archive.read(member.name) == original
+                assert member.sha256 == hashlib.sha256(original).hexdigest()
+    request = DemoWorkflowRequest.model_validate_json(Path(manifest.request_uri).read_text())
+    packages = [json.loads(Path(ref.package_uri).read_text()) for ref in request.packages]
+    ca = next(package for package in packages if package["invoiceId"] == "CA-TEST")
+    assert ca["countryRegion"] == "CA"
+    assert ca["sourceReferences"]["Source System"] == "CTI"
+    assert ca["sourceReferences"]["Original Country"] == ""
+    assert any("Verify country" in reason for reason in ca["dataQuality"]["reviewReasons"])
+    assert next(p for p in packages if p["invoiceId"] == "EU-TEST")["countryRegion"] == "Europe"
+
+
+@pytest.mark.parametrize(("second_po", "expected_order"), [
+    ("PO-B", "7260914"), ("FWKD9999999", None), ("FWKD12X", None),
+])
+def test_csv_only_invoice_retains_all_lines_and_pdf_missing_review_without_fake_vision_calls(
+    tmp_path, monkeypatch, second_po, expected_order,
+):
+    from autarch.capex.demo_v2_adf_extraction import extract_adf_pdfs
+    from tests.test_capex_demo_v2_adf_job import ReviewModel
+
+    source = tmp_path / "input"
+    loose_export(source / "na", country="", header_name="Non-Trade Invoices - CA_MACS.csv", invoice_id="CA-CSV")
+    (source / "na" / "original.pdf").unlink()
+    rows = valid_lines()
+    rows[1]["Position"] = rows[0]["Position"]
+    (source / "na" / "Line Items_1.csv").write_bytes(csv_bytes(LINE_FIELDS, rows))
+    (source / "na" / "Non-Trade Invoices - CA_MACS.json").write_text('{"export":"original evidence"}')
+    (source / "na" / "Line Items_test.json").write_text('{"export":"original line evidence"}')
+    (source / "na" / "Pages").mkdir()
+    (source / "na" / "Pages" / "page_1.jpg").write_bytes(b"original exported page image")
+    (source / "na" / "Purchase Order_1.csv").write_bytes(
+        f"Order Checked,Order Number,Total\nFalse,FWKD7260914,5000.00\nTrue,{second_po},10000.00\n".encode()
+    )
+    (source / "eur").mkdir()
+    manifest = intake.prepare_intake(
+        input_base_uri=str(source), output_base_uri=str(tmp_path / "output"),
+        workflow_run_id="csv-only-test", policy_version="test", regional_inputs=True,
+    )
+    request = DemoWorkflowRequest.model_validate_json(Path(manifest.request_uri).read_text())
+    reference = request.packages[0]
+    assert {member.name for member in manifest.sources[0].original_members} >= {
+        "Non-Trade Invoices - CA_MACS.json", "Line Items_test.json", "Pages/page_1.jpg",
+    }
+    member_by_name = {member.name: member for member in manifest.sources[0].original_members}
+    po = member_by_name["Purchase Order_1.csv"]
+    assert po.role == "PO_REFERENCE" and po.table_row_count == 2
+    assert [row["Order Number"] for row in po.supporting_records] == ["FWKD7260914", second_po]
+    assert member_by_name["Pages/page_1.jpg"].role == "PAGE_IMAGE"
+    assert member_by_name["Line Items_1.csv"].role == "CHARGE_LINE_EXPORT"
+    assert member_by_name["Line Items_test.json"].role == "OCR_JSON"
+    package = _package_from_payload(json.loads(Path(reference.package_uri).read_text()),
+                                    package_id=reference.package_id)
+    assert package.source_references["intake:pdfStatus"] == "MISSING_ORIGINAL_PDF"
+    assert package.source_references["Source System"] == "MACS"
+    support = json.loads(package.source_references["intake:supportingExports"])
+    assert "PO Total is not invoice spend" in support["boundary"]
+    assert package.po_number not in {"FWKD7260914", second_po}
+    assert package.nuvolo_context.risk_flag
+    assert package.nuvolo_context.work_order_no == expected_order
+    assert bool(package.nuvolo_context.review_reasons) is (expected_order is None)
+    assert package.invoice_total not in {5000, 10000, 15000}
+    assert any("Original PDF is unavailable" in reason for reason in package.data_quality.review_reasons)
+    assert len({line.line_id for line in package.lines}) == 2
+    assert [package.source_references[f"line:{line.line_id}:Original Position"]
+            for line in package.lines] == ["1", "1"]
+    assert any("Duplicate original Position" in reason for reason in package.data_quality.review_reasons)
+    provider = ReviewModel()
+    monkeypatch.setattr(provider, "supports_vision", lambda: True)
+    result = extract_adf_pdfs(
+        packages=[package], intake=manifest, provider=provider, run_uri="memory://test",
+        read=lambda uri: Path(uri).read_bytes(),
+        write=lambda uri, value: pytest.fail("No fabricated PDF-extraction artifact"),
+    )
+    assert result.packages == [package] and not result.calls and not result.documents
+    assert len(result.packages[0].lines) == 2
+
+
+@pytest.mark.parametrize("difference", [None, "vendor", "currency", "country_region", "invoice_total", "no_pdf"])
+def test_matched_ledger_is_supporting_evidence_not_an_extra_invoice_or_charge(difference):
+    from tests.test_capex_demo_v2_task_suggestion import _line, _package
+
+    line = _line("line-1", "MOCK TEST ONLY: equipment").model_copy(update={
+        "currency": "EUR", "line_amount": 2157, "unit_cost": None, "quantity": None,
+    })
+    invoice = _package([line]).model_copy(update={
+        "invoice_number": "20294", "vendor_name": "Gilbarco GmbH", "currency": "EUR",
+        "country_region": "Europe", "invoice_total": 2157,
+    })
+    ledger = invoice.model_copy(update={
+        "package_id": "ledger-package", "invoice_id": "JC:20294", "vendor_name": "GILBARCO GMBH",
+        "source": invoice.source.model_copy(update={"source_system": "JDE_PROJECT_ACCOUNTING"}),
+    })
+    if difference not in {None, "no_pdf"}:
+        field = "vendor_name" if difference == "vendor" else difference
+        value = {"vendor": "OTHER VENDOR", "currency": "GBP", "country_region": "CA", "invoice_total": 2158}[difference]
+        ledger = ledger.model_copy(update={field: value})
+        if difference in {"currency", "invoice_total"}:
+            ledger = ledger.model_copy(update={"lines": [
+                item.model_copy(update={"currency" if difference == "currency" else "line_amount": value})
+                for item in ledger.lines
+            ]})
+    sources = [
+        intake.IntakeSource(
+            file_name="MOCK.zip", uri="memory://invoice", sha256=invoice.source.sha256,
+            byte_count=10, format="ABBYY_ZIP", package_ids=[invoice.package_id],
+            original_members=[] if difference == "no_pdf" else [intake.IntakeSourceMember(
+                name="MOCK.pdf", uri="memory://pdf", sha256="a" * 64, byte_count=10, role="PDF_EVIDENCE",
+            )],
+        ),
+        intake.IntakeSource(
+            file_name="MOCK.xlsx", uri="memory://workbook", sha256=ledger.source.sha256,
+            byte_count=10, format="JC_WORKBOOK", package_ids=[ledger.package_id],
+            classification_uri="memory://ledger.json",
+        ),
+    ]
+    document = {"packages": [ledger.model_dump(mode="json", by_alias=True)], "excludedRecords": []}
+    actual, removed = intake._reconcile_ledger_invoices(
+        [ledger, invoice], sources, [("memory://ledger.json", document)],
+    )
+    if difference is not None:
+        assert actual == [ledger, invoice] and removed == 0
+        return
+    assert removed == 1 and len(actual) == 1
+    assert actual[0].invoice_total == invoice.invoice_total
+    assert actual[0].lines == invoice.lines and actual[0].po_number == invoice.po_number
+    assert sources[1].package_ids == [] and document["packages"] == []
+    assert len(document["excludedRecords"]) == 1
+    assert json.loads(actual[0].source_references["intake:supportingLedgerInvoices"]) == [
+        ledger.model_dump(mode="json", by_alias=True),
+    ]
+
+
+@pytest.mark.parametrize("problem", ["extra-pdf", "missing-lines", "unrelated-file"])
+def test_loose_sources_fail_explicitly_instead_of_skipping_invoices_or_attaching_ambiguous_files(tmp_path, problem):
+    source = tmp_path / "input"
+    loose_export(source / "na", country="US", header_name="Non-Trade Invoices - US.csv", invoice_id="US-TEST")
+    (source / "eur").mkdir()
+    if problem == "extra-pdf":
+        (source / "na" / "second.pdf").write_bytes(b"%PDF-OTHER")
+    elif problem == "missing-lines":
+        (source / "na" / "Line Items_1.csv").unlink()
+    else:
+        (source / "na" / "unrelated.txt").write_text("unsupported")
+    with pytest.raises(ValueError):
+        intake.prepare_intake(
+            input_base_uri=str(source), output_base_uri=str(tmp_path / "output"),
+            workflow_run_id="loose-test", policy_version="test", regional_inputs=True,
+        )
 
 
 def test_all_four_original_sources_produce_ten_packages_thirty_lines_and_seven_exclusions():
@@ -97,6 +274,119 @@ def test_missing_source_stops_before_publishing_any_artifacts():
     with pytest.raises(FileNotFoundError):
         prepare(read=read, write=lambda uri, value: written.append(uri))
     assert written == []
+
+
+def test_regional_intake_discovers_new_names_and_preserves_same_named_sources(tmp_path, monkeypatch):
+    for region in intake.REGIONAL_FOLDERS:
+        (tmp_path / region).mkdir()
+    original_normalize = intake.normalize_abbyy_for_demo_v2
+    european_digest = hashlib.sha256((DATA / intake.SOURCE_FILES[0]).read_bytes()).hexdigest()
+
+    def normalize(*args, **kwargs):
+        package = original_normalize(*args, **kwargs)
+        if package.source.sha256 == european_digest:
+            return package.model_copy(update={"country_region": "Europe"})
+        return package
+
+    monkeypatch.setattr(intake, "normalize_abbyy_for_demo_v2", normalize)
+    for region, original in zip(intake.REGIONAL_FOLDERS, intake.SOURCE_FILES[:2]):
+        (tmp_path / region / "new invoice.ZIP").write_bytes((DATA / original).read_bytes())
+    manifest, written = prepare(
+        input_base_uri=str(tmp_path), regional_inputs=True,
+        read=lambda uri: Path(uri).read_bytes(),
+    )
+    assert manifest.package_count == 2
+    assert [source.uri for source in manifest.sources] == [
+        str(tmp_path / region / "new invoice.ZIP") for region in intake.REGIONAL_FOLDERS
+    ]
+    assert len({source.sha256 for source in manifest.sources}) == 2
+    assert {source.file_name for source in manifest.sources} == {"new invoice.ZIP"}
+    assert len(written[manifest.request_uri]["packages"]) == 2
+
+
+def test_wrong_regional_folder_fails_before_output(tmp_path):
+    for region in intake.REGIONAL_FOLDERS:
+        (tmp_path / region).mkdir()
+    (tmp_path / "eur" / "us-invoice.zip").write_bytes((DATA / intake.SOURCE_FILES[0]).read_bytes())
+    written = []
+    with pytest.raises(ValueError, match="does not match its regional input folder"):
+        prepare(
+            input_base_uri=str(tmp_path), regional_inputs=True, read=lambda uri: Path(uri).read_bytes(),
+            write=lambda uri, value: written.append(uri),
+        )
+    assert written == []
+
+
+@pytest.mark.parametrize("unsupported", [False, True])
+def test_empty_or_unsupported_regional_inputs_fail_before_reads_and_outputs(tmp_path, unsupported):
+    for region in intake.REGIONAL_FOLDERS:
+        (tmp_path / region).mkdir()
+    if unsupported:
+        (tmp_path / "na" / "invoice.pdf").write_bytes(b"%PDF-")
+    written = []
+    with pytest.raises(ValueError, match="Unsupported invoice source" if unsupported else "No invoice files"):
+        prepare(
+            input_base_uri=str(tmp_path), regional_inputs=True,
+            read=lambda uri: pytest.fail("Source bytes must not be read"),
+            write=lambda uri, value: written.append(uri),
+        )
+    assert written == []
+
+
+def test_regional_intake_allows_one_empty_region_but_rejects_duplicate_source_bytes(tmp_path):
+    for region in intake.REGIONAL_FOLDERS:
+        (tmp_path / region).mkdir()
+    data = (DATA / intake.SOURCE_FILES[0]).read_bytes()
+    (tmp_path / "na" / "invoice.zip").write_bytes(data)
+    manifest, _ = prepare(
+        input_base_uri=str(tmp_path), regional_inputs=True, read=lambda uri: Path(uri).read_bytes(),
+    )
+    assert len(manifest.sources) == manifest.package_count == 1
+    (tmp_path / "na" / "copy.zip").write_bytes(data)
+    written = []
+    with pytest.raises(ValueError, match="Duplicate source bytes"):
+        prepare(
+            input_base_uri=str(tmp_path), regional_inputs=True, read=lambda uri: Path(uri).read_bytes(),
+            write=lambda uri, value: written.append(uri),
+        )
+    assert written == []
+
+
+def test_blob_regional_listing_is_prefix_scoped_and_includes_nested_files_not_folder_markers(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = {}
+
+    class Container:
+        def __init__(self, **kwargs):
+            calls.update(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def list_blobs(self, **kwargs):
+            calls.update(kwargs)
+            return [
+                SimpleNamespace(name="capex/invoices/na/z.xlsx", size=1),
+                SimpleNamespace(name="capex/invoices/na/a file.zip", size=1),
+                SimpleNamespace(name="capex/invoices/na/subfolder/included.zip", size=1),
+                SimpleNamespace(name="capex/invoices/na/subfolder", size=0),
+                SimpleNamespace(name="capex/invoices/na/", size=0),
+            ]
+
+    monkeypatch.setattr(intake, "_credential", lambda: "test-credential")
+    monkeypatch.setattr("azure.storage.blob.ContainerClient", Container)
+    assert intake._list_source_files(
+        "https://cictaicusst.blob.core.windows.net/landing/capex/invoices/na"
+    ) == ["a file.zip", "subfolder/included.zip", "z.xlsx"]
+    assert calls == {
+        "account_url": "https://cictaicusst.blob.core.windows.net",
+        "container_name": "landing", "credential": "test-credential",
+        "name_starts_with": "capex/invoices/na/",
+    }
 
 
 def test_partial_upload_does_not_publish_ready_manifest():

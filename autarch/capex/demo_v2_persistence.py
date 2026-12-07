@@ -353,8 +353,8 @@ def _member_values(
             member.package_id,
             member.invoice_id,
             member.line_id,
-            _decimal(member.quantity),
-            _decimal(member.unit_cost),
+            _decimal(member.quantity) if member.quantity is not None else None,
+            _decimal(member.unit_cost) if member.unit_cost is not None else None,
             _decimal(member.line_amount),
         )
         for group in groups

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Literal, Optional, Sequence
@@ -24,7 +25,7 @@ from .demo_v2_reference import DemoPolicySnapshot, TaskMasterSnapshot, canonical
 from .demo_v2_task_suggestion import (
     LangChainTaskSuggestionModel, _candidate_payload, _is_ancillary_review_line,
     _validate_model_response, _ambiguous_task_codes,
-    _normalized_text,
+    _normalized_text, TaskSuggestionResponseError,
 )
 from .persistence import DatabaseCursor
 
@@ -92,7 +93,10 @@ class ModelAccountingLine(DemoV2Model):
                     prefix + "repair/maintenance or exclusions require OPEX_BY_NATURE and OPEX or REVIEW; "
                     f"received nature={self.nature_result.value}, recommendation={self.recommendation.value}, "
                     f"repairMaintenanceIndicator={self.repair_maintenance_indicator}, "
-                    f"neverCapitalizeHit={self.never_capitalize_hit}."
+                    f"neverCapitalizeHit={self.never_capitalize_hit}. "
+                    "These flags are established accounting conclusions, not keyword screening. "
+                    "If nature is genuinely unclear, retain REVIEW with both flags false; "
+                    "do not invent OPEX_BY_NATURE merely to satisfy flag consistency."
                 )
         if self.missing_inputs and self.recommendation != CapitalizationRecommendation.REVIEW:
             raise ValueError(prefix + "missingInputs requires REVIEW.")
@@ -180,8 +184,27 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                 self.provider, self.calls, deployment=self.deployment,
                 stage="ASSET_CLASS_SUGGESTION", package_id=package.package_id,
             )
-            return suggest_asset_classes(package, request, self.asset_class_master, provider)
-        catalog = {task.task_code: task for task in self.task_master.tasks}
+            feedback = None
+            for attempt in range(2):
+                before = len(self.calls)
+                try:
+                    return suggest_asset_classes(
+                        package, request, self.asset_class_master, provider,
+                        validation_feedback=feedback,
+                    )
+                except ValueError as exc:
+                    if len(self.calls) == before or self.calls[-1].error is not None:
+                        raise
+                    self.calls[-1].validation_error = str(exc)
+                    if attempt == 1:
+                        raise
+                    feedback = str(exc)
+        return self.resolve_tasks(package, request, self.task_master)
+
+    def resolve_tasks(
+        self, package: NormalizedInvoicePackage, request: DemoWorkflowRequest, master: TaskMasterSnapshot,
+    ) -> list[TaskDetermination]:
+        catalog = {task.task_code: task for task in master.tasks}
         if self.deterministic_task_bypass and all(
             line.source_task_code in catalog and not _is_ancillary_review_line(line.description_for_matching)
             for line in package.lines
@@ -189,16 +212,16 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
             from .demo_v2_task_suggestion import suggest_tasks_for_invoice
 
             tasks = suggest_tasks_for_invoice(
-                package, self.task_master, workflow_run_id=request.workflow_run_id,
+                package, master, workflow_run_id=request.workflow_run_id,
                 prompt_version="mvp-source-task-bypass-v1", created_at_utc=request.requested_at_utc,
             )
             self.task_bypasses.append(package.package_id)
             return tasks
         candidates = {}
-        ambiguous_codes = _ambiguous_task_codes(self.task_master.tasks)
+        ambiguous_codes = _ambiguous_task_codes(master.tasks)
         semantic_queries = {}
         if self.demo_recommendations:
-            category_names = sorted({task.asset_category_minor for task in self.task_master.tasks})
+            category_names = sorted({task.asset_category_minor for task in master.tasks})
             retrieval_schema = ModelRetrievalBatch.model_json_schema(by_alias=True)
             retrieval_schema["$defs"]["ModelRetrievalLine"]["properties"]["query"]["enum"] = [
                 "UNCLEAR", *category_names,
@@ -211,7 +234,7 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                 "stage": "TASK_RETRIEVAL", "invoice": package.model_dump(mode="json", by_alias=True),
                 "categoryNames": category_names,
                 "categoryDescriptions": {
-                    category: sorted({task.description for task in self.task_master.tasks
+                    category: sorted({task.description for task in master.tasks
                                       if task.asset_category_minor == category})
                     for category in category_names
                 },
@@ -234,8 +257,21 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                 line.line_id for line in package.lines
             }:
                 raise ValueError("Semantic task retrieval must cover every line exactly once.")
-            if any(query not in {"UNCLEAR", *category_names} for query in semantic_queries.values()):
-                raise ValueError("Semantic retrieval returned a category outside the supplied catalog.")
+            def label_key(value: str) -> str:
+                return _normalized_text("".join(
+                    character for character in unicodedata.normalize("NFKD", value)
+                    if not unicodedata.combining(character)
+                ))
+
+            for line_id, query in semantic_queries.items():
+                if query in {"UNCLEAR", *category_names}:
+                    continue
+                matches = [category for category in ["UNCLEAR", *category_names]
+                           if label_key(category) == label_key(query)]
+                if len(matches) != 1:
+                    self.calls[-1].validation_error = "Semantic retrieval returned a category outside the supplied catalog or an ambiguous label."
+                    raise ValueError(self.calls[-1].validation_error)
+                semantic_queries[line_id] = matches[0]
         for line in package.lines:
             if _is_ancillary_review_line(line.description_for_matching):
                 selected = []
@@ -243,7 +279,7 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                 selected = [catalog[line.source_task_code]] if line.source_task_code in catalog else []
             elif self.demo_recommendations:
                 category = semantic_queries[line.line_id]
-                selected = [task for task in self.task_master.tasks
+                selected = [task for task in master.tasks
                             if task.asset_category_minor == category and task.task_code not in ambiguous_codes]
                 selected.sort(key=lambda task: (
                     _normalized_text(task.description) != _normalized_text(category),
@@ -252,7 +288,7 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                 selected = selected[:10]
             else:
                 selected = rank_task_candidates(
-                    f"{line.description_for_matching} {line.part_number or ''}", self.task_master, limit=10,
+                    f"{line.description_for_matching} {line.part_number or ''}", master, limit=10,
                 )
             if self.demo_recommendations and not re.search(
                 r"\b(?:evs?|evse|electric vehicles?|vehicle charg(?:ing|ers?))\b",
@@ -269,8 +305,8 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
             "schemaVersion": "2.0-task-suggestion-request", "packageId": package.package_id,
             "invoiceId": package.invoice_id, "vendorName": package.vendor_name,
             "provenance": f"UNAPPROVED SYNTHETIC DEMO:{self.fixture_id}",
-            "taskMasterVersion": self.task_master.source.source_version,
-            "taskMasterSha256": canonical_sha256(self.task_master.model_dump(mode="json", by_alias=True)),
+            "taskMasterVersion": master.source.source_version,
+            "taskMasterSha256": canonical_sha256(master.model_dump(mode="json", by_alias=True)),
             "promptVersion": request.task_prompt_version,
             "lines": [{
                 **_candidate_payload(line, candidates[line.line_id]),
@@ -298,10 +334,37 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                 "invoice context, but do not assume a more specific installation/location/asset. "
                 "REVIEW remains valid when source evidence cannot support even a category."
             )
+        if master.region_code == "CA":
+            payload["taskMasterCatalog"] = master.source.sheet_name
+            payload["instructions"] = (
+                "Use only this selected Canadian TaskMaster catalog and its supplied candidates. "
+                "Never substitute a US task or a task from the other Canadian catalog. "
+                "A task code's meaning is specific to its catalog. Review insufficient or ambiguous evidence. "
+                "Suggest supported task categories without inventing project, site, approval or accounting facts."
+            )
         task_model = LangChainTaskSuggestionModel(provider, system_prompt=_DEMO_TASK_SYSTEM) \
             if self.demo_recommendations else LangChainTaskSuggestionModel(provider)
-        response = task_model.suggest(payload)
-        validated = _validate_model_response(response, candidates, set(catalog))
+        for attempt in range(2):
+            before = len(self.calls)
+            try:
+                response = task_model.suggest(payload)
+                validated = _validate_model_response(response, candidates, set(catalog))
+                break
+            except TaskSuggestionResponseError as exc:
+                if len(self.calls) == before or self.calls[-1].error is not None:
+                    raise
+                self.calls[-1].validation_error = str(exc)
+                if attempt == 1:
+                    raise
+                payload["validationFeedback"] = {
+                    "error": str(exc), "rejectedResponse": self.calls[-1].response,
+                    "instruction": (
+                        "Return a complete corrected response using only each line's unchanged "
+                        "candidates and original evidence. REVIEW is valid; never invent or widen allowed codes."
+                    ),
+                }
+        else:
+            raise AssertionError("Unreachable task validation attempt.")
         results = []
         for line in package.lines:
             model = validated[line.line_id]
@@ -323,7 +386,7 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
                     self.calls[-1].call_id, f"synthetic-fixture:{self.fixture_id}",
                     f"sql-input-sha256:{self.input_sha256}",
                 ],
-                task_master_version=self.task_master.source.source_version,
+                task_master_version=master.source.source_version,
                 task_master_sha256=str(payload["taskMasterSha256"]), model_deployment=self.deployment,
                 prompt_version=request.task_prompt_version, created_at_utc=request.requested_at_utc,
             ))
@@ -810,12 +873,15 @@ class SqlLlmDecisionWorkflow(SqlLlmShowcase):
             ungrouped_candidate_count=sum(item.bundling_disposition == BundlingDisposition.CANDIDATE for item in final),
         )
 
+    def expected_classification_calls(self) -> int:
+        return len(self.sources)
+
     def finish(self, result: DemoWorkflowResult) -> None:
         counts = Counter(call.stage for call in self.calls
                          if call.response is not None and call.validation_error is None)
         if result.status != "SUCCEEDED" or self.bundle_decisions is None \
                 or counts["TASK_SUGGESTION"] + counts["ASSET_CLASS_SUGGESTION"] \
-                    + len(self.task_bypasses) != len(self.sources) \
+                    + len(self.task_bypasses) != self.expected_classification_calls() \
                 or counts["ACCOUNTING_DECISION"] != len(self.sources) or counts["BUNDLE_DECISION"] != 1:
             raise ValueError("The complete three-stage GPT workflow did not succeed.")
         self.complete = True

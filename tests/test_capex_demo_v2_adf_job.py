@@ -136,6 +136,51 @@ def test_all_sources_are_accounted_for_with_explicit_reference_exceptions():
     assert not any(package_id in json.dumps(model.requests) for package_id in exception_ids)
 
 
+def test_regional_worker_includes_canada_but_never_uses_us_catalog_for_it(monkeypatch):
+    from autarch.capex import demo_v2_intake as intake
+
+    original_normalize = intake.normalize_abbyy_for_demo_v2
+    root = "https://cictaicusst.blob.core.windows.net/landing/capex/invoices"
+    listed = []
+
+    def list_files(base):
+        listed.append(base)
+        return [] if base.endswith("/eur") else list(intake.SOURCE_FILES[:2])
+
+    def normalize(path, **kwargs):
+        package = original_normalize(path, **kwargs)
+        if path.name == intake.SOURCE_FILES[0]:
+            return package.model_copy(update={"country_region": "Canada"})
+        return package
+
+    monkeypatch.setattr(intake, "_list_source_files", list_files)
+    monkeypatch.setattr(intake, "normalize_abbyy_for_demo_v2", normalize)
+    written = {}
+    model = ReviewModel()
+    summary = run(model, written, input_base_uri=root, regional_inputs=True)
+    assert listed == [root + "/eur", root + "/na"]
+    assert summary["regionalInputs"] is True
+    assert summary["sourceCount"] == summary["packageCount"] == 2
+    assert summary["modelPackageCount"] == summary["referenceExceptionPackageCount"] == 1
+    exception, = written[summary["referenceExceptionsUri"]]["packages"]
+    assert exception["countryRegion"] == "Canada"
+    assert any("MACS or CTI" in reason for reason in exception["reasons"])
+    assert not any(
+        request.get("packageId") == exception["packageId"] for request in model.requests
+    )
+    result = written[summary["resultUri"]]
+    canadian_tasks = [
+        task for task in result["taskDeterminations"] if task["packageId"] == exception["packageId"]
+    ]
+    assert canadian_tasks
+    assert all(
+        task["resolutionStatus"] == "REVIEW" and task["suggestedTaskCode"] is None
+        for task in canadian_tasks
+    )
+    manifest = written[summary["intakeUri"]]
+    assert all(source["uri"].startswith(root + "/na/") for source in manifest["sources"])
+
+
 def test_nuvolo_po_evidence_reaches_reference_only_assessments_and_review(monkeypatch):
     from autarch.capex import demo_v2_adf_sql as sql
     from autarch.capex import demo_v2_intake as intake

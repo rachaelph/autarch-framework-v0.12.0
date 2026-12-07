@@ -5,6 +5,33 @@ from tools.build_capex_demo_v2_request import _load_packages
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def test_e2e_prerequisites_are_select_only_and_report_incomplete_checks() -> None:
+    sql = (ROOT / "sql" / "validation" / "validate_capex_e2e_prerequisites.sql").read_text()
+    for statement in (
+        "INSERT ", "UPDATE ", "DELETE ", "TRUNCATE ", "DROP ", "ALTER ", "CREATE ",
+        "MERGE ", "GRANT ", "REVOKE ", "DENY ", "EXECUTE AS",
+    ):
+        assert statement not in sql.upper()
+    for expected in (
+        "DB_NAME() <> N'cict-ai-cus-sqldb'", "MISSING_OR_NOT_VISIBLE",
+        "capex.InvoiceLineAmount", "CategorySuggestion", "PotentialTagsJson",
+        "pub.v1_TaskMaster", "sourceSheet", "ref.assetClassMaster",
+        "USD_BUDGET_EXPENDITURE", "@AsOfDate", "ref.BudgetExchangeRate",
+        "ApprovedBy IS NULL", "ApprovedAtUtc IS NULL", "DEFERRED_AS_EXPECTED",
+        "ref.RepairMaintenanceIndicator", "ref.AROIndicator",
+        "prep.PurchaseOrderLine", "BEGIN CATCH", "ERROR_MESSAGE()", "@QueryErrors += 1",
+        "REPORT_COMPLETED_NOT_READINESS_APPROVAL", "not an effective-permission test",
+        "JSON_MODIFY(@Report, 'append $'", "@ResultsJson = @ResultsJson OUTPUT",
+        "SET @CheckStatus = N'QUERY_ERROR'", "FROM OPENJSON(@Report)",
+        "ResultsJson nvarchar(max) AS JSON", "AS ResultRowCount",
+        "COALESCE((' + @QuerySql", "N' FOR JSON PATH, INCLUDE_NULL_VALUES), N''[]'');'",
+        "COUNT_BIG(*) AS DuplicateTaskCodeGroups",
+    ):
+        assert expected in sql
+    assert "REPLACE_WITH" not in sql
+    assert "SELECT @CheckName AS ReportSection;" not in sql
+
+
 def test_frozen_rehearsal_query_is_read_only_and_shows_all_three_model_stages() -> None:
     sql = (ROOT / "sql" / "validation" / "rehearse_capex_sql_llm_workflow.sql").read_text()
     for statement in ("INSERT ", "UPDATE ", "DELETE ", "TRUNCATE ", "DROP ", "ALTER ", "CREATE ", "MERGE "):

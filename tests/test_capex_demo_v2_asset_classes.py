@@ -186,6 +186,36 @@ def test_eu_classification_rejects_unknown_and_unsupported_ev_codes_but_allows_r
         assert result.resolution_status == ("RESOLVED" if code else "REVIEW")
 
 
+@pytest.mark.parametrize("recover", [False, True])
+def test_eu_rejected_model_choice_is_audited_and_retried_once(recover):
+    class RetryingModel(ClassificationModel):
+        def __init__(self):
+            super().__init__()
+            self.inputs = []
+
+        def complete(self, prompt, system=None):
+            self.inputs.append(json.loads(prompt))
+            self.code = "295" if recover and len(self.inputs) == 2 else "800"
+            return super().complete(prompt, system)
+
+    package, request, workflow = classification("JC-example.xlsx")
+    model = RetryingModel()
+    workflow.provider = model
+    if recover:
+        assert workflow.resolve(package, request)[0].suggested_asset_class == "295"
+    else:
+        with pytest.raises(ValueError, match="unknown or ineligible"):
+            workflow.resolve(package, request)
+    assert len(model.inputs) == len(workflow.calls) == 2
+    assert workflow.calls[0].validation_error
+    assert (workflow.calls[1].validation_error is None) == recover
+    assert "previousResponseValidationError" not in model.inputs[0]
+    assert model.inputs[1]["previousResponseValidationError"] == workflow.calls[0].validation_error
+    assert all("800" not in {item["assetClassCode"] for item in payload["assetClasses"]}
+               for payload in model.inputs)
+    assert json.loads(workflow.calls[0].response)["lines"][0]["assetClassCode"] == "800"
+
+
 def test_eu_classification_uses_english_translation_for_supported_ev_context():
     from autarch.capex.demo_v2_normalization import LineDescriptionTranslation
 

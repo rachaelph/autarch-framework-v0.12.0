@@ -25,6 +25,7 @@ RUN pip install --no-cache-dir ".[capex,capex-demo]" \
     && python -c "import pyodbc, pypdfium2, PIL; assert 'ODBC Driver 18 for SQL Server' in pyodbc.drivers()" \
     && capex-demo-v2-adf --help \
     && capex-demo-v2-review --help \
+    && python -c "from pathlib import Path; import autarch.capex.demo_v2_review_visual as review; assert Path(review.__file__).with_name('review-visual.html').is_file()" \
     && python -c "from datetime import datetime, timezone; from autarch.capex.demo_v2_normalization import JCWorkbookNormalizationResult; JCWorkbookNormalizationResult(run_id='build-preflight', project_id='build-preflight', source={'fileName':'build-preflight', 'sha256':'0'*64, 'sourceSystem':'BUILD_SMOKE_TEST'}, created_at_utc=datetime.now(timezone.utc))" \
     && chown -R capex:capex /app
 

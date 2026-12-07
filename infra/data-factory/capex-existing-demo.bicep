@@ -26,8 +26,11 @@ param pdfRecommendationMode string = 'strict'
 ])
 param recommendationMode string = 'strict'
 
-@description('Use SQL policy, screening and outcome catalogs; honor native unit-cost basis and defer bundling.')
+@description('Use SQL policy, screening and outcome catalogs with USD invoice-line assessment.')
 param governedSqlReferences bool = false
+
+@description('Opt in to exact PO-distribution current-run candidates; requires governed SQL mode and reviewed migration/import 022/018.')
+param distributionBundling bool = false
 
 @minLength(64)
 @maxLength(64)
@@ -57,9 +60,7 @@ var authentication = empty(armCredentialName) ? {
     type: 'CredentialReference'
   }
 }
-var fileFilter = '''
-@and(equals(item().type, 'File'), contains(createArray('Bruegmann  - INV1262027.pdf-135d03ac-3598-498a-83fe-d273d046bfea.zip', 'Kimley Hor - 36764068GRP005.pdf-58aceec5-f35a-48a7-8faa-2f1a195af203.zip', 'JC2000A07465-Ariba.xlsx', 'JC2000A07814 - Ariba+Proj.tool.xlsx'), item().name))
-'''
+var fileFilter = '@or(equals(item().type, \'File\'), equals(item().type, \'Folder\'))'
 var executionTemplate = {
   containers: [
     {
@@ -72,9 +73,12 @@ var executionTemplate = {
       ]
       args: concat([
         '--input-base-uri'
-        'https://cictaicusst.blob.${environment().suffixes.storage}/landing/capex/input'
+        'https://cictaicusst.blob.${environment().suffixes.storage}/landing/capex/invoices'
+        '--regional-inputs'
         '--output-base-uri'
         'https://cictaicusst.blob.${environment().suffixes.storage}/landing/capex/output/adf-runs'
+        '--html-output-base-uri'
+        'https://cictaicusst.blob.${environment().suffixes.storage}/landing/capex/output/html'
         '--task-master-uri'
         '/app/references/task-master-us-v2.json'
         '--task-master-sha256'
@@ -92,7 +96,8 @@ var executionTemplate = {
         recommendationMode
         '--workflow-run-id'
         '__ADF_WORKFLOW_RUN_ID__'
-      ], governedSqlReferences ? ['--governed-sql-references'] : [])
+      ], governedSqlReferences ? ['--governed-sql-references'] : [],
+        distributionBundling ? ['--distribution-bundling'] : [])
       env: [
         {
           name: 'AZURE_CLIENT_ID'
@@ -145,7 +150,7 @@ resource dataset 'Microsoft.DataFactory/factories/datasets@2018-06-01' = {
       type: 'LinkedServiceReference'
     }
     parameters: {
-      folderPath: { type: 'String', defaultValue: 'capex/input' }
+      folderPath: { type: 'String', defaultValue: 'capex/invoices' }
       fileName: { type: 'String', defaultValue: '' }
     }
     typeProperties: {
@@ -186,14 +191,29 @@ resource pipeline 'Microsoft.DataFactory/factories/pipelines@2018-06-01' = {
     ]
     activities: [
       {
-        name: 'DiscoverSources'
+        name: 'DiscoverEuropeSources'
         type: 'GetMetadata'
         policy: readPolicy
         typeProperties: {
           dataset: {
             referenceName: dataset.name
             type: 'DatasetReference'
-            parameters: { folderPath: 'capex/input', fileName: '' }
+            parameters: { folderPath: 'capex/invoices/eur', fileName: '' }
+          }
+          fieldList: ['childItems']
+          storeSettings: { type: 'AzureBlobStorageReadSettings', recursive: false }
+          formatSettings: { type: 'BinaryReadSettings' }
+        }
+      }
+      {
+        name: 'DiscoverNorthAmericaSources'
+        type: 'GetMetadata'
+        policy: readPolicy
+        typeProperties: {
+          dataset: {
+            referenceName: dataset.name
+            type: 'DatasetReference'
+            parameters: { folderPath: 'capex/invoices/na', fileName: '' }
           }
           fieldList: ['childItems']
           storeSettings: { type: 'AzureBlobStorageReadSettings', recursive: false }
@@ -204,7 +224,8 @@ resource pipeline 'Microsoft.DataFactory/factories/pipelines@2018-06-01' = {
         name: 'RequireProcessingOptIn'
         type: 'IfCondition'
         dependsOn: [
-          { activity: 'DiscoverSources', dependencyConditions: ['Succeeded'] }
+          { activity: 'DiscoverEuropeSources', dependencyConditions: ['Succeeded'] }
+          { activity: 'DiscoverNorthAmericaSources', dependencyConditions: ['Succeeded'] }
         ]
         typeProperties: {
           expression: { type: 'Expression', value: '@pipeline().parameters.processInvoices' }
@@ -222,32 +243,44 @@ resource pipeline 'Microsoft.DataFactory/factories/pipelines@2018-06-01' = {
         }
       }
       {
-        name: 'SelectDemoFiles'
+        name: 'SelectEuropeFiles'
         type: 'Filter'
         dependsOn: [
           { activity: 'RequireProcessingOptIn', dependencyConditions: ['Succeeded'] }
         ]
         typeProperties: {
-          items: { type: 'Expression', value: '@activity(\'DiscoverSources\').output.childItems' }
+          items: { type: 'Expression', value: '@activity(\'DiscoverEuropeSources\').output.childItems' }
           condition: { type: 'Expression', value: fileFilter }
         }
       }
       {
-        name: 'RequireAllSources'
-        type: 'IfCondition'
+        name: 'SelectNorthAmericaFiles'
+        type: 'Filter'
         dependsOn: [
-          { activity: 'SelectDemoFiles', dependencyConditions: ['Succeeded'] }
+          { activity: 'RequireProcessingOptIn', dependencyConditions: ['Succeeded'] }
         ]
         typeProperties: {
-          expression: { type: 'Expression', value: '@equals(length(activity(\'SelectDemoFiles\').output.value), 4)' }
+          items: { type: 'Expression', value: '@activity(\'DiscoverNorthAmericaSources\').output.childItems' }
+          condition: { type: 'Expression', value: fileFilter }
+        }
+      }
+      {
+        name: 'RequireInvoiceSources'
+        type: 'IfCondition'
+        dependsOn: [
+          { activity: 'SelectEuropeFiles', dependencyConditions: ['Succeeded'] }
+          { activity: 'SelectNorthAmericaFiles', dependencyConditions: ['Succeeded'] }
+        ]
+        typeProperties: {
+          expression: { type: 'Expression', value: '@greater(add(length(activity(\'SelectEuropeFiles\').output.value), length(activity(\'SelectNorthAmericaFiles\').output.value)), 0)' }
           ifTrueActivities: []
           ifFalseActivities: [
             {
-              name: 'MissingDemoSources'
+              name: 'MissingInvoiceSources'
               type: 'Fail'
               typeProperties: {
                 errorCode: 'CAPEX_INPUTS_MISSING'
-                message: 'One or more of the four selected invoice files is missing from landing/capex/input.'
+                message: 'No invoice files were found in landing/capex/invoices/eur or landing/capex/invoices/na.'
               }
             }
           ]
@@ -258,7 +291,7 @@ resource pipeline 'Microsoft.DataFactory/factories/pipelines@2018-06-01' = {
         type: 'WebActivity'
         policy: readPolicy
         dependsOn: [
-          { activity: 'RequireAllSources', dependencyConditions: ['Succeeded'] }
+          { activity: 'RequireInvoiceSources', dependencyConditions: ['Succeeded'] }
         ]
         typeProperties: {
           method: 'GET'

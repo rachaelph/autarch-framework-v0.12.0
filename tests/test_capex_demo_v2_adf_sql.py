@@ -177,7 +177,8 @@ class AtomicSqlHarness:
             CREATE TABLE capex.Assessment (
                 WorkflowRunId, PackageId, InvoiceId, LineId, TaskSuggestionID,
                 AssetClassSuggestionID, SuggestedAssetClassCode, UsedLlm, ModelVersion,
-                RepairMaintenanceFlag, AroFlag, PotentialTagsJson, CategorySuggestion, NuvoloRiskFlag);
+                RepairMaintenanceFlag, AroFlag, PotentialTagsJson, CategorySuggestion, NuvoloRiskFlag,
+                PoDistributionReviewJson);
             CREATE TABLE prep.Invoice (InvoiceID PRIMARY KEY, NuvoloWorkOrderNo);
             CREATE TABLE task.assetClassSuggestion (
                 assetClassSuggestionId INTEGER PRIMARY KEY, correlationId, packageId, invoiceId,

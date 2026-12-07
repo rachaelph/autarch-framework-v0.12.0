@@ -50,6 +50,7 @@ $sourceFiles = @(
     'Dockerfile.capex-adf', 'pyproject.toml', 'README.md',
     'autarch\capex\schemas\invoice-package-v1.schema.json',
     'autarch\capex\schemas\invoice-ready-v1.schema.json',
+    'autarch\capex\review-visual.html',
     'examples\data\capex\reference-v2\task-master-us-v2.json',
     'examples\data\capex\reference-v2\policy-config-v2.json',
     'examples\data\capex\reference-v2\asset-class-master-eu-v1.json'

@@ -4,8 +4,8 @@
   "metadata": {
     "_generator": {
       "name": "bicep",
-      "version": "0.48.1.52935",
-      "templateHash": "2310491688944066735"
+      "version": "0.49.2.45890",
+      "templateHash": "8447468246989617106"
     }
   },
   "parameters": {
@@ -50,6 +50,20 @@
         "description": "Conditional demo advice uses disclosed native-currency policies and line-amount proxies; never finance approval."
       }
     },
+    "governedSqlReferences": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Use SQL policy, screening and outcome catalogs with USD invoice-line assessment."
+      }
+    },
+    "distributionBundling": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Opt in to exact PO-distribution current-run candidates; requires governed SQL mode and reviewed migration/import 022/018."
+      }
+    },
     "taskMasterSha256": {
       "type": "string",
       "defaultValue": "29130f66b5d793b4be93a9d08a1fe725dd2e0b8f1f66adcd8dc6d48a30087cf2",
@@ -74,7 +88,7 @@
       "secureOutput": false
     },
     "authentication": "[if(empty(parameters('armCredentialName')), createObject('type', 'MSI', 'resource', environment().resourceManager), createObject('type', 'UserAssignedManagedIdentity', 'resource', environment().resourceManager, 'credential', createObject('referenceName', parameters('armCredentialName'), 'type', 'CredentialReference')))]",
-    "fileFilter": "@and(equals(item().type, 'File'), contains(createArray('Bruegmann  - INV1262027.pdf-135d03ac-3598-498a-83fe-d273d046bfea.zip', 'Kimley Hor - 36764068GRP005.pdf-58aceec5-f35a-48a7-8faa-2f1a195af203.zip', 'JC2000A07465-Ariba.xlsx', 'JC2000A07814 - Ariba+Proj.tool.xlsx'), item().name))\n",
+    "fileFilter": "@or(equals(item().type, 'File'), equals(item().type, 'Folder'))",
     "executionTemplate": {
       "containers": [
         {
@@ -85,29 +99,7 @@
             "-m",
             "autarch.capex.demo_v2_adf_job"
           ],
-          "args": [
-            "--input-base-uri",
-            "[format('https://cictaicusst.blob.{0}/landing/capex/input', environment().suffixes.storage)]",
-            "--output-base-uri",
-            "[format('https://cictaicusst.blob.{0}/landing/capex/output/adf-runs', environment().suffixes.storage)]",
-            "--task-master-uri",
-            "/app/references/task-master-us-v2.json",
-            "--task-master-sha256",
-            "[parameters('taskMasterSha256')]",
-            "--policy-uri",
-            "/app/references/policy-config-v2.json",
-            "--policy-sha256",
-            "[parameters('policySha256')]",
-            "--execute",
-            "--sql-persist",
-            "--fresh-pdf-extraction",
-            "--pdf-recommendation-mode",
-            "[parameters('pdfRecommendationMode')]",
-            "--recommendation-mode",
-            "[parameters('recommendationMode')]",
-            "--workflow-run-id",
-            "__ADF_WORKFLOW_RUN_ID__"
-          ],
+          "args": "[concat(createArray('--input-base-uri', format('https://cictaicusst.blob.{0}/landing/capex/invoices', environment().suffixes.storage), '--regional-inputs', '--output-base-uri', format('https://cictaicusst.blob.{0}/landing/capex/output/adf-runs', environment().suffixes.storage), '--html-output-base-uri', format('https://cictaicusst.blob.{0}/landing/capex/output/html', environment().suffixes.storage), '--task-master-uri', '/app/references/task-master-us-v2.json', '--task-master-sha256', parameters('taskMasterSha256'), '--policy-uri', '/app/references/policy-config-v2.json', '--policy-sha256', parameters('policySha256'), '--execute', '--sql-persist', '--fresh-pdf-extraction', '--pdf-recommendation-mode', parameters('pdfRecommendationMode'), '--recommendation-mode', parameters('recommendationMode'), '--workflow-run-id', '__ADF_WORKFLOW_RUN_ID__'), if(parameters('governedSqlReferences'), createArray('--governed-sql-references'), createArray()), if(parameters('distributionBundling'), createArray('--distribution-bundling'), createArray()))]",
           "env": [
             {
               "name": "AZURE_CLIENT_ID",
@@ -161,7 +153,7 @@
         "parameters": {
           "folderPath": {
             "type": "String",
-            "defaultValue": "capex/input"
+            "defaultValue": "capex/invoices"
           },
           "fileName": {
             "type": "String",
@@ -210,7 +202,7 @@
         ],
         "activities": [
           {
-            "name": "DiscoverSources",
+            "name": "DiscoverEuropeSources",
             "type": "GetMetadata",
             "policy": "[variables('readPolicy')]",
             "typeProperties": {
@@ -218,7 +210,32 @@
                 "referenceName": "ds_capex_landing_files",
                 "type": "DatasetReference",
                 "parameters": {
-                  "folderPath": "capex/input",
+                  "folderPath": "capex/invoices/eur",
+                  "fileName": ""
+                }
+              },
+              "fieldList": [
+                "childItems"
+              ],
+              "storeSettings": {
+                "type": "AzureBlobStorageReadSettings",
+                "recursive": false
+              },
+              "formatSettings": {
+                "type": "BinaryReadSettings"
+              }
+            }
+          },
+          {
+            "name": "DiscoverNorthAmericaSources",
+            "type": "GetMetadata",
+            "policy": "[variables('readPolicy')]",
+            "typeProperties": {
+              "dataset": {
+                "referenceName": "ds_capex_landing_files",
+                "type": "DatasetReference",
+                "parameters": {
+                  "folderPath": "capex/invoices/na",
                   "fileName": ""
                 }
               },
@@ -239,7 +256,13 @@
             "type": "IfCondition",
             "dependsOn": [
               {
-                "activity": "DiscoverSources",
+                "activity": "DiscoverEuropeSources",
+                "dependencyConditions": [
+                  "Succeeded"
+                ]
+              },
+              {
+                "activity": "DiscoverNorthAmericaSources",
                 "dependencyConditions": [
                   "Succeeded"
                 ]
@@ -264,7 +287,7 @@
             }
           },
           {
-            "name": "SelectDemoFiles",
+            "name": "SelectEuropeFiles",
             "type": "Filter",
             "dependsOn": [
               {
@@ -277,7 +300,7 @@
             "typeProperties": {
               "items": {
                 "type": "Expression",
-                "value": "@activity('DiscoverSources').output.childItems"
+                "value": "@activity('DiscoverEuropeSources').output.childItems"
               },
               "condition": {
                 "type": "Expression",
@@ -286,11 +309,39 @@
             }
           },
           {
-            "name": "RequireAllSources",
+            "name": "SelectNorthAmericaFiles",
+            "type": "Filter",
+            "dependsOn": [
+              {
+                "activity": "RequireProcessingOptIn",
+                "dependencyConditions": [
+                  "Succeeded"
+                ]
+              }
+            ],
+            "typeProperties": {
+              "items": {
+                "type": "Expression",
+                "value": "@activity('DiscoverNorthAmericaSources').output.childItems"
+              },
+              "condition": {
+                "type": "Expression",
+                "value": "[variables('fileFilter')]"
+              }
+            }
+          },
+          {
+            "name": "RequireInvoiceSources",
             "type": "IfCondition",
             "dependsOn": [
               {
-                "activity": "SelectDemoFiles",
+                "activity": "SelectEuropeFiles",
+                "dependencyConditions": [
+                  "Succeeded"
+                ]
+              },
+              {
+                "activity": "SelectNorthAmericaFiles",
                 "dependencyConditions": [
                   "Succeeded"
                 ]
@@ -299,16 +350,16 @@
             "typeProperties": {
               "expression": {
                 "type": "Expression",
-                "value": "@equals(length(activity('SelectDemoFiles').output.value), 4)"
+                "value": "@greater(add(length(activity('SelectEuropeFiles').output.value), length(activity('SelectNorthAmericaFiles').output.value)), 0)"
               },
               "ifTrueActivities": [],
               "ifFalseActivities": [
                 {
-                  "name": "MissingDemoSources",
+                  "name": "MissingInvoiceSources",
                   "type": "Fail",
                   "typeProperties": {
                     "errorCode": "CAPEX_INPUTS_MISSING",
-                    "message": "One or more of the four selected invoice files is missing from landing/capex/input."
+                    "message": "No invoice files were found in landing/capex/invoices/eur or landing/capex/invoices/na."
                   }
                 }
               ]
@@ -320,7 +371,7 @@
             "policy": "[variables('readPolicy')]",
             "dependsOn": [
               {
-                "activity": "RequireAllSources",
+                "activity": "RequireInvoiceSources",
                 "dependencyConditions": [
                   "Succeeded"
                 ]

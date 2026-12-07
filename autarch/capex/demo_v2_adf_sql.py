@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Callable, Sequence
 
 from .demo_v2_contracts import DemoWorkflowRequest, DemoWorkflowResult
+from .demo_v2_canada_tasks import CANADIAN_CATALOG_SHEETS
 from .demo_v2_asset_classes import AssetClassMaster, is_eu_invoice
 from .demo_v2_job import _persist_task_determinations
 from .demo_v2_llm_decisions import SqlLlmDecisionWorkflow
@@ -148,6 +149,34 @@ def load_adf_task_master(
         if actual.source != expected.source or canonical_sha256({"tasks": actual_tasks}) != canonical_sha256({"tasks": expected_tasks}):
             raise ValueError("SQL TaskMaster drifted from the pinned reference; review the catalog before inference.")
         return actual
+    finally:
+        try:
+            connection.rollback()
+        finally:
+            cursor.close()
+
+
+def load_adf_canadian_task_masters(
+    connection: DatabaseConnection,
+) -> dict[str, TaskMasterSnapshot]:
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT * FROM pub.v1_TaskMaster WHERE regionCode='CA' FOR JSON PATH, INCLUDE_NULL_VALUES;",
+        )
+        rows = json.loads("".join(str(row[0]) for row in cursor.fetchall()))
+        if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("Published Canadian TaskMaster is empty or invalid; load the governed MACS/CTI catalogs.")
+        sheets = set(CANADIAN_CATALOG_SHEETS.values())
+        if {row.get("sourceSheet") for row in rows} != sheets:
+            raise ValueError("Canadian TaskMaster must contain only the separate MACS and CTI source sheets.")
+        if len({(row.get("sourceFile"), row.get("sourceVersion"), row.get("sourceSha256"))
+                for row in rows}) != 1:
+            raise ValueError("Canadian catalogs contain mixed source-workbook provenance.")
+        return {
+            catalog: _task_master([row for row in rows if row["sourceSheet"] == sheet], region_code="CA")
+            for catalog, sheet in CANADIAN_CATALOG_SHEETS.items()
+        }
     finally:
         try:
             connection.rollback()
@@ -354,6 +383,29 @@ def persist_adf_results(
         )
         _persist_nuvolo_results(transaction, packages, result)
         _persist_line_amounts(transaction, result)
+        allocation_reviews = [item for item in result.assessments if item.po_distribution_review is not None]
+        if allocation_reviews:
+            cursor = transaction.cursor()
+            try:
+                values = [
+                    (item.po_distribution_review.model_dump_json(by_alias=True),
+                     result.workflow_run_id, item.package_id, item.invoice_id, item.line_id)
+                    for item in allocation_reviews
+                ]
+                cursor.executemany("""
+                    UPDATE capex.Assessment SET PoDistributionReviewJson=?
+                    WHERE WorkflowRunId=? AND PackageId=? AND InvoiceId=? AND LineId=?;
+                """, values)
+                cursor.execute("""
+                    SELECT PackageId, InvoiceId, LineId, PoDistributionReviewJson
+                    FROM capex.Assessment WHERE WorkflowRunId=? AND PoDistributionReviewJson IS NOT NULL;
+                """, (result.workflow_run_id,))
+                saved = [tuple(row) for row in cursor.fetchall()]
+                expected_reviews = [(value[2], value[3], value[4], value[0]) for value in values]
+                if len(saved) != len(expected_reviews) or set(saved) != set(expected_reviews):
+                    raise ValueError("SQL did not confirm every line's exact PO allocation reference/review evidence.")
+            finally:
+                cursor.close()
         if any(item.category_suggestion is not None for item in result.assessments):
             cursor = transaction.cursor()
             try:

@@ -85,7 +85,7 @@ def test_translated_lines_still_require_original_source_quotes(screened_input, q
             screen_potential_tags([package], result, TagModel(response))
 
 
-@pytest.mark.parametrize("failure", ["invented_quote", "unknown_line", "other_invoice", "no_own_evidence",
+@pytest.mark.parametrize("failure", ["invented_quote", "unknown_line", "other_invoice", "other_region", "no_own_evidence",
                                     "duplicate_tag", "missing_line", "duplicate_line"])
 def test_potential_tags_reject_unverifiable_evidence_and_incomplete_coverage(screened_input, failure):
     package, result, response = screened_input
@@ -94,11 +94,12 @@ def test_potential_tags_reject_unverifiable_evidence_and_incomplete_coverage(scr
     packages = [package]
     if failure == "invented_quote":
         tag["evidence"][0]["quote"] = "Invented asbestos disposal"
-    elif failure in {"unknown_line", "other_invoice"}:
+    elif failure in {"unknown_line", "other_invoice", "other_region"}:
         tag["evidence"][1]["lineId"] = "other-3"
-        if failure == "other_invoice":
+        if failure in {"other_invoice", "other_region"}:
             other = package.model_copy(update={
                 "package_id": "other-invoice", "lines": [_line("other-3", "Tank removal and disposal")],
+                "country_region": "Europe" if failure == "other_region" else package.country_region,
             })
             packages.append(other)
             result = result.model_copy(update={"task_determinations": [

@@ -240,6 +240,61 @@ def test_incompatible_category_is_rejected_with_audited_feedback(governed):
     assert evidence["status"] != "SUCCEEDED"
 
 
+@pytest.mark.parametrize("correct_on_retry", [False, True])
+@pytest.mark.parametrize("invalid", ["quote", "identity"])
+def test_category_quote_correction_identifies_own_unicode_source_and_retains_rejected_response(
+    governed, references, correct_on_retry, invalid,
+):
+    from autarch.capex.demo_v2_sql_policy import suggest_assessment_categories
+
+    _, _, captured, _ = governed
+    first, *others = captured["packages"]
+    original = "DP-03 \u00c9CRAN STINGRAY"
+    line, *remaining = first.lines
+    first = first.model_copy(update={"lines": [
+        line.model_copy(update={"description": original}), *remaining,
+    ]})
+    calls = []
+
+    class QuoteModel(GovernedModel):
+        def complete(self, prompt, system=None):
+            response = json.loads(super().complete(prompt, system))
+            payload = self.requests[-1]
+            feedback = payload.get("validationFeedback", {})
+            if not correct_on_retry or not feedback:
+                if invalid == "quote":
+                    response["lines"][0]["sourceQuote"] = "DP-03 \u0019CRAN STINGRAY"
+                else:
+                    response["lines"][0]["packageId"] = "pkg-not-original"
+            else:
+                assert first.package_id in feedback["error"] and line.line_id in feedback["error"]
+                assert original in prompt
+                if invalid == "quote":
+                    assert original in feedback["error"]
+                assert payload["lineConstraints"][0]["sourceDescription"] == original
+                assert payload["lineConstraints"][0]["packageId"] == first.package_id
+                assert payload["lineConstraints"][0]["lineId"] == line.line_id
+            return json.dumps(response)
+
+    provider = _AuditedProvider(
+        QuoteModel(), calls, deployment="MOCK_TEST_ONLY", stage="ASSESSMENT_CATEGORY",
+    )
+    if correct_on_retry:
+        actual = suggest_assessment_categories([first, *others], captured["result"], references, provider)
+        assert [item.model_dump(exclude={"rationale"}) for item in actual.assessments] == [
+            item.model_dump(exclude={"rationale"}) for item in captured["result"].assessments
+        ]
+    else:
+        with pytest.raises(ValueError, match="ASSESSMENT_CATEGORY failed validation"):
+            suggest_assessment_categories([first, *others], captured["result"], references, provider)
+    assert len(calls) == 2
+    assert calls[0].validation_error
+    assert ("\\u0019" if invalid == "quote" else "pkg-not-original") in calls[0].response
+    assert bool(calls[1].validation_error) is (not correct_on_retry)
+    first_payload, retry_payload = (json.loads(call.prompt) for call in calls)
+    assert first_payload["lineConstraints"] == retry_payload["lineConstraints"]
+
+
 @pytest.mark.parametrize(("field", "reference", "qualifies"), [
     ("Customer PO", "FWKD7819574", True),
     ("Customer PO", "FWKD123ABC", True),
@@ -426,6 +481,42 @@ def test_sql_tag_screening_requires_the_correct_reference_and_keeps_context(
             screen_potential_tags([package], result, provider, sql_references=references)
 
 
+@pytest.mark.parametrize("citation", [
+    "pptx:capex-poc-v3-nov11:slide-2:1",
+    "pptx:capex-poc-v3-nov11:slide-2:999",
+    "sql:ref.RepairMaintenanceIndicator:1",
+    None,
+])
+def test_slide2_bundling_screening_is_independent_of_deferred_grouping(
+    references, screened_input, citation,
+):
+    package, result, response = screened_input
+    tag = response["lines"][1]["potentialTags"][1]
+    tag["referenceIds"] = [citation] if citation else []
+    response["lines"][1]["potentialTags"] = [tag]
+    requests = []
+
+    class Model(TagModel):
+        def complete(self, prompt, system=None):
+            requests.append(json.loads(prompt))
+            return super().complete(prompt, system)
+
+    if citation == "pptx:capex-poc-v3-nov11:slide-2:1":
+        tagged = screen_potential_tags([package], result, Model(response), sql_references=references)
+        assert tagged.task_determinations[1].potential_tags[0].tag == "POTENTIAL_BUNDLING"
+        assert tagged.assessments == result.assessments and tagged.bundle_groups == result.bundle_groups == []
+        assert [row["keyword"] for row in requests[0]["bundlingIndicators"]] == [
+            "Labor", "Installation", "Electrical", "Travel / displacement fee",
+        ]
+        assert "same site and same project" in requests[0]["instructions"]
+        assert "keyword-review signal only" in requests[0]["instructions"]
+        assert requests[0]["repairMaintenanceIndicators"]
+        assert requests[0]["aroIndicators"]
+    else:
+        with pytest.raises(ValueError, match="reference identities"):
+            screen_potential_tags([package], result, Model(response), sql_references=references)
+
+
 @pytest.mark.parametrize("failure", ["unit_cost", "exclusion_identity", "source_quote"])
 def test_governed_accounting_rejects_unsupported_facts_and_rule_claims(governed, references, failure):
     _, _, captured, _ = governed
@@ -455,6 +546,70 @@ def test_governed_accounting_rejects_unsupported_facts_and_rule_claims(governed,
     assert all(line.unit_cost is None for line in package.lines)
 
 
+@pytest.mark.parametrize("failure", ["empty_batch", "header_quote", "foreign_line"])
+@pytest.mark.parametrize("correct_on_retry", [False, True])
+def test_sql_potential_tag_correction_uses_original_description_constraints(
+    governed, references, failure, correct_on_retry,
+):
+    _, _, captured, _ = governed
+    package = captured["packages"][0]
+    package = package.model_copy(update={"lines": [
+        line.model_copy(update={"description": "Professional Services Installation Labor"})
+        for line in package.lines
+    ]})
+    result = captured["result"].model_copy(update={"task_determinations": [
+        task for task in captured["result"].task_determinations if task.package_id == package.package_id
+    ]})
+    calls = []
+    prompts = []
+
+    class CorrectingTags(GovernedModel):
+        def complete(self, prompt, system=None):
+            payload = json.loads(prompt)
+            prompts.append(payload)
+            corrected = correct_on_retry and "validationFeedback" in payload
+            if failure == "empty_batch" and not corrected:
+                return json.dumps({"lines": []})
+            constraints = payload["lineConstraints"]
+            response = {"lines": [
+                {"packageId": item["packageId"], "lineId": item["lineId"], "potentialTags": []}
+                for item in constraints
+            ]}
+            response["lines"][0]["potentialTags"] = [{
+                "tag": "POTENTIAL_BUNDLING", "reason": "MOCK TEST ONLY: installation cost review.",
+                "referenceIds": ["pptx:capex-poc-v3-nov11:slide-2:2"],
+                "evidence": [{"lineId": constraints[0]["lineId"], "quote": (
+                    constraints[0]["sourceDescription"] if corrected else
+                    "Professional Services Installation Labor 5.00 Hours 55.50"
+                )}],
+            }]
+            if failure == "foreign_line" and not corrected:
+                response["lines"][0]["potentialTags"][0]["evidence"].append({
+                    "lineId": "shared-ledger:other-invoice:line-1",
+                    "quote": constraints[0]["sourceDescription"],
+                })
+            if corrected:
+                error = payload["validationFeedback"]["error"]
+                assert ("Missing identities" if failure == "empty_batch" else "sourceDescription") in error
+                if failure == "foreign_line":
+                    assert "allowed evidence lineIds" in error
+            return json.dumps(response)
+
+    provider = _AuditedProvider(CorrectingTags(), calls, deployment="MOCK_TEST_ONLY", stage="POTENTIAL_TAGS")
+    if correct_on_retry:
+        tagged = screen_potential_tags([package], result, provider, sql_references=references)
+        assert tagged.task_determinations[0].potential_tags[0].evidence[0].quote == (
+            package.lines[0].description
+        )
+        assert tagged.assessments == result.assessments and tagged.bundle_groups == result.bundle_groups
+    else:
+        with pytest.raises(ValueError, match="failed validation after two responses"):
+            screen_potential_tags([package], result, provider, sql_references=references)
+    assert len(calls) == 2 and calls[0].validation_error
+    assert bool(calls[1].validation_error) is (not correct_on_retry)
+    assert prompts[0]["lineConstraints"] == prompts[1]["lineConstraints"]
+
+
 @pytest.fixture
 def usd_references(references):
     payload = references.model_dump(mode="json")
@@ -467,6 +622,47 @@ def usd_references(references):
         "effective_from": "2026-01-01", "effective_to": "2026-12-31",
     }]
     return SqlPolicyReferences.model_validate(payload)
+
+
+def test_sql_potential_tag_requests_isolate_shared_ledger_invoice_prefix(governed, references):
+    _, _, captured, _ = governed
+    package = captured["packages"][0].model_copy(update={"lines": [
+        _line("shared-ledger:invoice-1:line-1", "Food preparation equipment"),
+    ]})
+    other = package.model_copy(update={
+        "package_id": "other-invoice",
+        "lines": [_line("shared-ledger:invoice-2:line-1", "Food preparation equipment")],
+    })
+    tasks = [
+        captured["result"].task_determinations[0].model_copy(update={
+            "package_id": entry.package_id, "line_id": entry.lines[0].line_id,
+        }) for entry in (other, package)
+    ]
+    result = captured["result"].model_copy(update={"task_determinations": tasks})
+    prompts, calls = [], []
+
+    class IsolatedTags(GovernedModel):
+        def complete(self, prompt, system=None):
+            payload = json.loads(prompt)
+            prompts.append(payload)
+            assert len(payload["packages"]) == len(payload["lineConstraints"]) == 1
+            constraint = payload["lineConstraints"][0]
+            assert constraint["packageId"] == payload["packages"][0]["packageId"]
+            return json.dumps({"lines": [{
+                "packageId": constraint["packageId"], "lineId": constraint["lineId"],
+                "potentialTags": [],
+            }]})
+
+    provider = _AuditedProvider(
+        IsolatedTags(), calls, deployment="MOCK_TEST_ONLY", stage="POTENTIAL_TAGS",
+    )
+    tagged = screen_potential_tags([package, other], result, provider, sql_references=references)
+    assert len(prompts) == len(calls) == 2 and not any(call.validation_error for call in calls)
+    assert [(task.package_id, task.line_id) for task in tagged.task_determinations] == [
+        (task.package_id, task.line_id) for task in tasks
+    ]
+    assert all(task.potential_tags == [] for task in tagged.task_determinations)
+    assert tagged.assessments == result.assessments and tagged.bundle_groups == result.bundle_groups
 
 
 def _budget_rate(**changes):
@@ -651,6 +847,104 @@ def test_usd_policy_routes_all_currencies_without_native_fallback_or_fake_projec
     assert not written[summary["reviewUri"]]["policySnapshots"]
 
 
+def test_governed_html_preserves_recorded_categories_fx_and_deferred_bundling(usd_governed):
+    from tests.test_capex_demo_v2_review_visual import HTML_BASE, snapshot_from_html
+
+    written, html = {}, {}
+    summary = run(
+        GovernedModel(), written, connection=object(), fresh_pdf_extraction=True,
+        allow_provisional_pdf_recommendations=True, demo_recommendations=True,
+        governed_sql_references=True, html_output_base_uri=HTML_BASE,
+        write_html=lambda uri, text: html.update({uri: text}),
+    )
+    snapshot = snapshot_from_html(html[summary["htmlReviewUri"]])
+    assert snapshot["bundling"] == {"status": "DEFERRED", "evaluatedPackageIds": [], "groups": []}
+    assessments = {
+        (item["packageId"], item["lineId"]): item for item in written[summary["resultUri"]]["assessments"]
+    }
+    assert len(snapshot["rows"]) == len(assessments) == summary["lineCount"]
+    assert snapshot["categoryGuidance"]["NUVOLO_RM"]["suggestedAction"]
+    for row in snapshot["rows"]:
+        assessment = assessments[(row["packageId"], row["lineId"])]
+        assert row["category"] == assessment["categorySuggestion"]
+        assert row["currencyConversion"] == assessment["currencyConversion"]
+
+def test_distribution_mode_publishes_allocation_review_and_snapshot_without_guessing(
+    usd_governed, usd_references, monkeypatch,
+):
+    from autarch.capex.demo_v2_contracts import PoDistributionReference
+    from tests.test_capex_demo_v2_review_visual import HTML_BASE, snapshot_from_html
+
+    _, _, captured, _ = usd_governed
+    enabled = usd_references.model_copy(update={"outcome_categories": [
+        row.model_copy(update={"enabled_for_demo": True}) for row in usd_references.outcome_categories
+    ]})
+    monkeypatch.setattr(job, "load_sql_policy_references", lambda connection: enabled)
+    allocations = [PoDistributionReference(
+        country_region="US", source_system="MOCK:1",
+        po_number=package.po_number or "MOCK-PO", po_line_number="1",
+        distribution_number="1", project_id="MOCK-PROJECT", site_id="MOCK-SITE",
+        task_code="1003", source_file="MOCK_ONLY.csv", source_row=index,
+        source_sha256="a" * 64,
+    ) for index, package in enumerate(captured["packages"], 1)
+        if not is_eu_invoice(package)]
+    monkeypatch.setattr(job, "load_po_distributions", lambda connection: allocations)
+    written, html = {}, {}
+    summary = run(
+        GovernedModel(), written, connection=object(), fresh_pdf_extraction=True,
+        allow_provisional_pdf_recommendations=True, demo_recommendations=True,
+        governed_sql_references=True, distribution_bundling=True,
+        html_output_base_uri=HTML_BASE, write_html=lambda uri, text: html.update({uri: text}),
+    )
+    assert summary["distributionBundling"] and not summary["bundlingDeferred"]
+    assert summary["bundleGroupCount"] == 0 and summary["distributionReviewLineCount"] == 2
+    assert summary["status"] == "REVIEW_REQUIRED"
+    evidence = written[summary["evidenceUri"]]
+    assert evidence["bundlingEligibilityAuthority"] == "EXACT_PO_DISTRIBUTION_REFERENCE_CURRENT_RUN_ONLY"
+    assert written[evidence["poDistributionSnapshotUri"]]["purpose"] == "PO_REFERENCE_NOT_CONFIRMED_INVOICE_CODING"
+    snapshot = snapshot_from_html(html[summary["htmlReviewUri"]])
+    assert snapshot["bundling"]["status"] == "RECORDED"
+    assert all(row["poDistributionReview"]["selected"] is None for row in snapshot["rows"])
+    assert [row["poDistributionReview"]["status"] for row in snapshot["rows"]].count("REVIEW") == 2
+    assert all(
+        row["bundlingEvaluated"] is (row["poDistributionReview"]["status"] != "NOT_APPLICABLE")
+        for row in snapshot["rows"]
+    )
+
+
+@pytest.mark.parametrize("fail_on", [None, "PoDistributionReviewJson"])
+def test_po_allocation_review_is_persisted_atomically_with_exact_evidence(
+    usd_governed, native_helpers, tmp_path, fail_on,
+):
+    from autarch.capex.demo_v2_contracts import PoDistributionReview
+
+    _, _, captured, _ = usd_governed
+    review = PoDistributionReview(status="REVIEW", reason="MOCK TEST ONLY: original PO-line identity missing.")
+    captured["result"] = captured["result"].model_copy(update={"assessments": [
+        item.model_copy(update={"po_distribution_review": review}) for item in captured["result"].assessments
+    ]})
+    captured["model_result"] = captured["model_result"].model_copy(update={"assessments": [
+        item.model_copy(update={"po_distribution_review": review}) for item in captured["model_result"].assessments
+    ]})
+    store = ReviewStore(tmp_path / "allocation-review.db")
+    store.close()
+    connection = AtomicSqlHarness(tmp_path / "allocation-review.db", fail_on=fail_on)
+    try:
+        if fail_on:
+            with pytest.raises(ValueError, match="MOCK SQL failure"):
+                persist_adf_results(connection, **captured)
+            assert connection.commits == 0 and connection.rollbacks
+            assert connection.db.execute("SELECT COUNT(*) FROM capex.Assessment").fetchone()[0] == 0
+        else:
+            persist_adf_results(connection, **captured)
+            saved = connection.db.execute("SELECT PoDistributionReviewJson FROM capex.Assessment").fetchall()
+            assert len(saved) == len(captured["result"].assessments)
+            assert all(json.loads(row[0]) == review.model_dump(mode="json", by_alias=True) for row in saved)
+            assert connection.commits == 1
+    finally:
+        connection.close()
+
+
 def test_expired_usd_policy_does_not_fall_back_to_legacy_native_policy(usd_references, references):
     expired = usd_references.thresholds[0].model_copy(update={"effective_to": date(2026, 6, 30)})
     mixed = references.model_copy(update={"thresholds": [*references.thresholds, expired]})
@@ -686,7 +980,7 @@ def test_native_only_policy_still_converts_but_cannot_authorize_threshold_classi
 
 
 @pytest.mark.parametrize("country", ["CA", "CAN", " Canada "])
-def test_canadian_invoice_cannot_use_us_catalog_even_with_governed_sql_or_demo_opt_in(
+def test_canadian_invoice_requires_own_catalogs_before_inference_or_sql_writes(
     usd_governed, monkeypatch, country,
 ):
     from autarch.capex import demo_v2_adf_extraction as extraction
@@ -703,23 +997,20 @@ def test_canadian_invoice_cannot_use_us_catalog_even_with_governed_sql_or_demo_o
         return batch
 
     monkeypatch.setattr(extraction, "extract_adf_pdfs", extract_canadian)
+    def missing_catalogs(connection):
+        raise ValueError("No Canadian TaskMaster catalogs are published.")
+
+    monkeypatch.setattr(sql, "load_adf_canadian_task_masters", missing_catalogs)
+    captured.clear()
     written = {}
-    summary = run(
-        GovernedModel(), written, connection=object(), fresh_pdf_extraction=True,
-        allow_provisional_pdf_recommendations=True, demo_recommendations=True,
-        governed_sql_references=True,
-    )
-    tasks = [item for item in captured["result"].task_determinations if item.package_id in canadian_ids]
-    assert tasks and all(item.resolution_status == "REVIEW" for item in tasks)
-    assert all(item.suggested_task_code is None and item.suggested_asset_class is None for item in tasks)
-    assert all("MACS or CTI" in item.unresolved_reason for item in tasks)
-    assert summary["modelPackageCount"] == 9
-    calls = written[summary["evidenceUri"]]["calls"]
-    assert not any(call.get("packageId") in canadian_ids and call["stage"] in {
-        "TASK_RETRIEVAL", "TASK_SUGGESTION", "ASSET_CLASS_SUGGESTION", "ACCOUNTING_DECISION",
-    } for call in calls)
-    assessments = [item for item in captured["result"].assessments if item.package_id in canadian_ids]
-    assert all(item.recommendation == "REVIEW" and item.currency_conversion is not None for item in assessments)
+    model = GovernedModel()
+    with pytest.raises(ValueError, match="No Canadian TaskMaster"):
+        run(
+            model, written, connection=object(), fresh_pdf_extraction=True,
+            allow_provisional_pdf_recommendations=True, demo_recommendations=True,
+            governed_sql_references=True,
+        )
+    assert canadian_ids and not model.requests and not captured
 
 
 def test_extraction_review_lines_keep_currency_evidence_and_persist_with_model_lines(
@@ -900,6 +1191,117 @@ def test_cited_never_capitalize_rule_takes_precedence_over_above_threshold_usd_a
         assert all(a.recommendation == recommendation and a.never_capitalize_hit
                    and a.line_amount_usd_meets_threshold is True for a in assessments)
         assert all(item.never_capitalize_hit and item.recommendation == recommendation for item in batch.items)
+
+
+@pytest.mark.parametrize("correct_on_retry", [False, True])
+@pytest.mark.parametrize("description", [
+    "Teardown and Disposal of Existing Stations; WORKSURFACE",
+    "NU LABOR RELO - QUOTED; Tag: NU Labor Relo - Quoted",
+])
+def test_uncertain_removal_and_new_asset_flags_are_corrected_without_inventing_expense(
+    usd_governed, usd_references, correct_on_retry, description,
+):
+    _, _, captured, _ = usd_governed
+    package = next(p for p in captured["packages"] if p.currency == "USD")
+    package = package.model_copy(update={"lines": [
+        line.model_copy(update={
+            "description": description,
+            "line_amount": 5000, "unit_cost": None,
+        }) for line in package.lines
+    ]})
+    tasks = [t for t in captured["result"].task_determinations if t.package_id == package.package_id]
+    calls = []
+
+    class MixedModel(GovernedModel):
+        def complete(self, prompt, system=None):
+            response = json.loads(super().complete(prompt, system))
+            payload = self.requests[-1]
+            feedback = payload.get("validationFeedback")
+            corrected = correct_on_retry and feedback is not None
+            if corrected:
+                assert "retain REVIEW" in feedback["error"]
+                assert "do not invent OPEX_BY_NATURE" in feedback["error"]
+                assert payload["neverCapitalizeExceptions"][0]["requiredPolicyCitation"] == (
+                    usd_references.exclusions[0].citation
+                )
+            for item in response["items"]:
+                item.update(
+                    natureResult="REVIEW", recommendation="REVIEW",
+                    repairMaintenanceIndicator=not corrected, neverCapitalizeHit=not corrected,
+                    appliedExceptionIds=[] if corrected else [1], missingInputs=[],
+                    reviewReasons=["Mixed removal/new-asset attribution is unclear."],
+                )
+            return json.dumps(response)
+
+    provider = _AuditedProvider(
+        MixedModel(), calls, deployment="MOCK_TEST_ONLY",
+        stage="ACCOUNTING_DECISION", package_id=package.package_id,
+    )
+    if correct_on_retry:
+        assessments, batch = assess_governed_invoice(
+            package, tasks, usd_references, provider, captured["request"], allow_demo=True,
+        )
+        assert all(a.recommendation == "REVIEW" and a.nature_result == "REVIEW" for a in assessments)
+        assert all(not a.never_capitalize_hit and not a.repair_maintenance_indicator for a in assessments)
+        assert all(not item.never_capitalize_hit for item in batch.items)
+    else:
+        with pytest.raises(ValueError, match="failed validation after two responses"):
+            assess_governed_invoice(
+                package, tasks, usd_references, provider, captured["request"], allow_demo=True,
+            )
+    assert len(calls) == 2 and calls[0].validation_error
+    assert bool(calls[1].validation_error) is (not correct_on_retry)
+    assert '"neverCapitalizeHit": true' in calls[0].response
+
+
+@pytest.mark.parametrize("indicator_applies", [False, True])
+@pytest.mark.parametrize("correct_on_retry", [False, True])
+def test_repair_citation_correction_preserves_independently_cited_expense(
+    usd_governed, usd_references, indicator_applies, correct_on_retry,
+):
+    _, _, captured, _ = usd_governed
+    package = next(p for p in captured["packages"] if p.currency == "USD")
+    description = ("Routine repair without asset replacement or improvement." if indicator_applies
+                   else "Routine repainting of existing doors to restore condition.")
+    package = package.model_copy(update={"lines": [
+        line.model_copy(update={"description": description, "line_amount": 5000})
+        for line in package.lines
+    ]})
+    tasks = [t for t in captured["result"].task_determinations if t.package_id == package.package_id]
+    calls = []
+
+    class RepairModel(GovernedModel):
+        def complete(self, prompt, system=None):
+            response = json.loads(super().complete(prompt, system))
+            payload = self.requests[-1]
+            corrected = correct_on_retry and "validationFeedback" in payload
+            citations = [usd_references.exclusions[0].citation]
+            if corrected:
+                assert "preserving independently established" in payload["validationFeedback"]["error"]
+                if indicator_applies:
+                    citations.append(payload["repairMaintenanceIndicators"][0]["requiredPolicyCitation"])
+            for item in response["items"]:
+                item.update(
+                    natureResult="OPEX_BY_NATURE", recommendation="OPEX", neverCapitalizeHit=True,
+                    appliedExceptionIds=[1], repairMaintenanceIndicator=not corrected or indicator_applies,
+                    policyCitations=citations, missingInputs=[], reviewReasons=[],
+                )
+            return json.dumps(response)
+
+    provider = _AuditedProvider(RepairModel(), calls, deployment="MOCK_TEST_ONLY", stage="ACCOUNTING_DECISION")
+    if correct_on_retry:
+        assessments, _ = assess_governed_invoice(
+            package, tasks, usd_references, provider, captured["request"], allow_demo=True,
+        )
+        assert all(a.recommendation == "OPEX" and a.never_capitalize_hit
+                   and a.repair_maintenance_indicator is indicator_applies for a in assessments)
+    else:
+        with pytest.raises(ValueError, match="failed validation after two responses"):
+            assess_governed_invoice(
+                package, tasks, usd_references, provider, captured["request"], allow_demo=True,
+            )
+    assert len(calls) == 2 and calls[0].validation_error
+    assert bool(calls[1].validation_error) is (not correct_on_retry)
 
 
 @pytest.mark.parametrize("unavailable", ["expired-policy", "ambiguous-policy", "expired-fx", "pending-fx", "ambiguous-fx"])

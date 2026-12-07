@@ -102,6 +102,9 @@ class NormalizedInvoiceLine(NormalizationModel):
     source_document_number: Optional[str] = None
     source_invoice_number: Optional[str] = None
     source_purchase_order: Optional[str] = None
+    source_po_line_number: Optional[str] = Field(default=None, min_length=1)
+    source_po_distribution_number: Optional[str] = Field(default=None, min_length=1)
+    source_po_system: Optional[str] = Field(default=None, min_length=1)
     source_account: Optional[str] = None
     source_task_code: Optional[str] = None
     translation: Optional[LineDescriptionTranslation] = None
@@ -265,16 +268,21 @@ def normalize_abbyy_for_demo_v2(
     run_id: str,
     created_at_utc: datetime,
     context_overlay: Optional[DemoContextOverlay] = None,
+    allow_template_routing: bool = False,
+    allow_duplicate_positions: bool = False,
 ) -> NormalizedInvoicePackage:
     """Normalize one ABBYY ZIP without converting missing values to zero."""
     invoice = parse_abbyy_archive(
         path,
         preserve_missing_numbers=True,
+        allow_template_routing=allow_template_routing,
+        allow_duplicate_positions=allow_duplicate_positions,
     )
     currency = str(invoice["currency"]).upper()
     lines = [
         NormalizedInvoiceLine(
-            line_id=f"{invoice['invoice_id']}:{line['line_id']}",
+            line_id=(f"{invoice['invoice_id']}:row-{index}" if invoice["duplicate_positions"]
+                     else f"{invoice['invoice_id']}:{line['line_id']}"),
             line_number=index,
             description=line["description"],
             part_number=_text(line.get("part_number")),
@@ -295,6 +303,28 @@ def normalize_abbyy_for_demo_v2(
         missing_quantity,
         missing_unit_cost,
     )
+    if invoice["country_from_template"]:
+        review_reasons.append(
+            "Original export country is blank; Canadian processing routing comes from its ABBYY export class. Verify country."
+        )
+    if invoice["duplicate_positions"]:
+        review_reasons.append(
+            "Duplicate original Position values retained: "
+            + ", ".join(invoice["duplicate_positions"])
+            + ". Workflow line IDs use CSV row order; verify source line identity before allocation."
+        )
+    source_references = dict(invoice.get("source_references", {}))
+    if invoice["duplicate_positions"]:
+        source_references.update({
+            f"line:{line.line_id}:Original Position": original["line_id"]
+            for line, original in zip(lines, invoice["lines"], strict=True)
+        })
+    if invoice["source_template"]:
+        source_references.update({
+            "Source Template": invoice["source_template"],
+            "Source System": invoice["source_catalog"],
+            "Original Country": invoice["original_country"],
+        })
     line_total = sum(line.line_amount for line in lines)
     warnings: List[str] = []
     if abs(float(invoice["total"]) - line_total) >= 0.01:
@@ -313,9 +343,9 @@ def normalize_abbyy_for_demo_v2(
         vendor_name=invoice["vendor"],
         invoice_total=invoice["total"],
         currency=currency,
-        country_region=invoice["region"],
+        country_region="CA" if invoice["country"].strip().casefold() in {"ca", "can", "canada"} else invoice["region"],
         po_number=_text(invoice.get("po_number")),
-        source_references=invoice.get("source_references", {}),
+        source_references=source_references,
         normalization_status=(
             NormalizationStatus.REVIEW_REQUIRED
             if review_reasons
@@ -447,6 +477,10 @@ def read_xlsx_rows(path: Path) -> List[Dict[str, str]]:
     ]
 
 
+def _jc_amount_field(row: Mapping[str, Any]) -> str:
+    return "LT 2 Amount" if _text(row.get("LT 2 Amount")) is not None else "LT 1 Amount"
+
+
 def normalize_jc_workbook(
     path: Path,
     *,
@@ -506,8 +540,8 @@ def normalize_jc_workbook(
         )
         currency = _text(row.get("Cur Cod"))
         amount = _optional_number(
-            row.get("LT 1 Amount"),
-            field=f"row {index} LT 1 Amount",
+            row.get(_jc_amount_field(row)),
+            field=f"row {index} {_jc_amount_field(row)}",
         )
         if transaction_type in _APPROVED_JC_DOCUMENT_TYPES:
             approved_rows.append(row)
@@ -579,8 +613,8 @@ def normalize_jc_workbook(
                     ),
                     unit_cost=None,
                     line_amount=_number(
-                        row.get("LT 1 Amount"),
-                        field=f"{line_id} LT 1 Amount",
+                        row.get(_jc_amount_field(row)),
+                        field=f"{line_id} {_jc_amount_field(row)}",
                     ),
                     currency=currency,
                     source_transaction_type="AI",
@@ -635,6 +669,18 @@ def normalize_jc_workbook(
                 ),
                 currency=currency,
                 country_region="Europe",
+                source_references={
+                    **{
+                        f"line:{line.line_id}:amountField": _jc_amount_field(row)
+                        for line, row in zip(lines, invoice_rows)
+                    },
+                    **{
+                        f"line:{line.line_id}:{key}": value
+                        for line, row in zip(lines, invoice_rows)
+                        for key in ("Cur Cod", "LT 1 Amount", "LT 2 Amount")
+                        if (value := _text(row.get(key))) is not None
+                    },
+                },
                 po_number=_text(
                     invoice_rows[0].get("Purchase Order")
                 ),

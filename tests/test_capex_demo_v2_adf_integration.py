@@ -126,6 +126,101 @@ def test_conditional_electrical_candidates_require_ev_evidence(description, expe
     assert ("6805" in offered) == (expected_code is not None)
 
 
+@pytest.mark.parametrize(
+    ("labels", "query", "accepted"),
+    [
+        (["\u00c9QUIPEMENT PR\u00caT \u00c0 MANGER"], "EQUIPEMENT PRET A MANGER", True),
+        (["R&M \u2013 HVAC & Refrigeration"], "R&M \u0013 HVAC & Refrigeration", True),
+        (["Caf\u00e9", "Cafe"], "CAFE!", False),
+        (["SHELVING"], "HVAC", False),
+    ],
+)
+def test_retrieval_labels_require_unique_match_in_supplied_catalog(labels, query, accepted):
+    class LabelModel(ConditionalModel):
+        def complete(self, prompt, system=None):
+            if not prompt.startswith("Invoice request JSON:"):
+                payload = json.loads(prompt)
+                return json.dumps({"lines": [
+                    {"lineId": line["lineId"], "query": query}
+                    for line in payload["invoice"]["lines"]
+                ]})
+            return super().complete(prompt, system)
+
+    package = _package([_line("line-1", "Store shelving")])
+    master = TaskMasterSnapshot.model_validate_json(MASTER.read_bytes())
+    shelving = next(task for task in master.tasks if task.asset_category_minor == "SHELVING")
+    master = master.model_copy(update={"tasks": [
+        shelving.model_copy(update={"task_code": f"mock-{index}", "asset_category_minor": label})
+        for index, label in enumerate(labels)
+    ]})
+    request = DemoWorkflowRequest(
+        workflow_run_id="mock-label", requested_at_utc=package.created_at_utc,
+        packages=[InvoicePackageReference(
+            package_id=package.package_id, run_id=package.run_id, package_uri="memory:test",
+        )],
+        model_deployment="MOCK_TEST_ONLY", task_prompt_version="mock-label",
+    )
+    workflow = SqlLlmDecisionWorkflow(
+        sources=[package], provider=LabelModel(), deployment="MOCK_TEST_ONLY", task_master=master,
+        fixture_id="mock-label", input_sha256="0" * 64, demo_recommendations=True,
+    )
+    if accepted:
+        assert workflow.resolve(package, request)[0].suggested_task_code == "mock-0"
+        assert json.loads(workflow.calls[0].response)["lines"][0]["query"] == query
+    else:
+        with pytest.raises(ValueError, match="outside the supplied catalog"):
+            workflow.resolve(package, request)
+        assert workflow.calls[-1].validation_error
+
+
+@pytest.mark.parametrize("correct_on_retry", [False, True])
+def test_invalid_task_code_has_one_audited_correction_without_widening_candidates(correct_on_retry):
+    from autarch.capex.demo_v2_task_suggestion import TaskSuggestionResponseError
+
+    class InvalidCodeModel(ConditionalModel):
+        def __init__(self):
+            super().__init__()
+            self.task_attempts = 0
+
+        def complete(self, prompt, system=None):
+            response = super().complete(prompt, system)
+            if prompt.startswith("Invoice request JSON:"):
+                self.task_attempts += 1
+                if self.task_attempts == 1 or not correct_on_retry:
+                    document = json.loads(response)
+                    document["lines"][0]["taskCode"] = "2119.10"
+                    document["lines"][0]["evidenceRefs"][-1] = "task:2119.10"
+                    return json.dumps(document)
+            return response
+
+    package = _package([_line("line-1", "Store shelving")])
+    request = DemoWorkflowRequest(
+        workflow_run_id="mock-task-correction", requested_at_utc=package.created_at_utc,
+        packages=[InvoicePackageReference(
+            package_id=package.package_id, run_id=package.run_id, package_uri="memory:test",
+        )], model_deployment="MOCK_TEST_ONLY", task_prompt_version="mock-task-correction",
+    )
+    provider = InvalidCodeModel()
+    workflow = SqlLlmDecisionWorkflow(
+        sources=[package], provider=provider, deployment="MOCK_TEST_ONLY",
+        task_master=TaskMasterSnapshot.model_validate_json(MASTER.read_bytes()),
+        fixture_id="mock-task-correction", input_sha256="0" * 64, demo_recommendations=True,
+    )
+    if correct_on_retry:
+        actual = workflow.resolve(package, request)
+        assert actual[0].suggested_task_code != "2119.10"
+    else:
+        with pytest.raises(TaskSuggestionResponseError, match="outside the retrieved candidate set"):
+            workflow.resolve(package, request)
+    calls = [call for call in workflow.calls if call.stage == "TASK_SUGGESTION"]
+    assert len(calls) == provider.task_attempts == 2
+    assert calls[0].validation_error and "2119.10" in calls[0].response
+    assert bool(calls[1].validation_error) is (not correct_on_retry)
+    requests = [payload for payload in provider.requests if "schemaVersion" in payload]
+    assert requests[0]["lines"] == requests[1]["lines"]
+    assert requests[1]["validationFeedback"]["rejectedResponse"] == calls[0].response
+
+
 def test_conditional_demo_runs_every_invoice_without_inventing_missing_unit_values(monkeypatch):
     use_mock_render(monkeypatch)
     model = ConditionalModel()
@@ -189,6 +284,32 @@ def test_archive_currency_evidence_never_overrides_conflicting_pdf_currency(monk
     exceptions = written[summary["referenceExceptionsUri"]]["packages"]
     assert len(exceptions) == 1
     assert "PDF currency conflicts with the pinned archive header." in exceptions[0]["reasons"]
+
+
+def test_transient_provider_failure_retries_without_changing_source_validation(monkeypatch):
+    from autarch.errors import ModelUnavailable
+    from autarch.resilience import make_resilient
+
+    use_mock_render(monkeypatch)
+    model = ConditionalModel()
+    original = model.complete_vision
+    failures = []
+
+    def transient_once(prompt, images, system=None):
+        if not failures:
+            failures.append("HTTP 500")
+            raise ModelUnavailable("Azure OpenAI returned HTTP 500.")
+        return original(prompt, images, system)
+
+    monkeypatch.setattr(model, "complete_vision", transient_once)
+    written = {}
+    summary = run(
+        make_resilient(model, sleep=lambda delay: None), written, fresh_pdf_extraction=True,
+        allow_provisional_pdf_recommendations=True, demo_recommendations=True,
+    )
+    assert failures == ["HTTP 500"]
+    assert summary["modelPackageCount"] == 10
+    assert not written[summary["referenceExceptionsUri"]]["packages"]
 
 
 @pytest.mark.parametrize("correct_on_retry", [True, False])
@@ -321,7 +442,7 @@ def use_mock_render(monkeypatch):
     original = extraction.extract_adf_pdfs
 
     def extract(**kwargs):
-        return original(**kwargs, render=fake_render)
+        return original(**kwargs, render=fake_render, read_text=lambda data: [])
 
     monkeypatch.setattr(extraction, "extract_adf_pdfs", extract)
 
@@ -503,8 +624,134 @@ def test_malformed_extraction_is_audited_and_stops_before_completion(monkeypatch
     with pytest.raises(ValueError):
         run(model, written, fresh_pdf_extraction=True)
     calls = [value for uri, value in written.items() if "/extraction/" in uri]
-    assert len(calls) == 1 and calls[0]["error"]
+    assert len(calls) == 2
+    assert calls[0]["validationError"] and calls[1]["error"]
     assert not any(uri.endswith("/batch.json") for uri in written)
+
+
+def test_pdf_schema_retry_preserves_invalid_response_and_accepts_only_source_valid_reextraction(monkeypatch):
+    use_mock_render(monkeypatch)
+    model = FixtureModel()
+    prompts = []
+
+    def reextract(prompt, images, system=None):
+        prompts.append(json.loads(prompt))
+        invoice = extracted(1 if len(prompts) <= 2 else 2)
+        if len(prompts) == 1:
+            invoice["lines"][0]["quantity"] = "2,00"
+            invoice["lines"][0]["amount"] = None
+        return json.dumps(invoice)
+
+    monkeypatch.setattr(model, "complete_vision", reextract)
+    written = {}
+    summary = run(model, written, fresh_pdf_extraction=True)
+    attempts = [value for uri, value in written.items() if uri.endswith(".attempt-1.json")]
+    assert len(attempts) == 1
+    assert json.loads(attempts[0]["response"])["lines"][0]["amount"] is None
+    assert "decimal POINT" in prompts[0]["instructions"]
+    assert "failed the supplied JSON schema" in prompts[1]["instructions"]
+    final = written[next(uri for uri in written if uri.endswith(
+        f"/{attempts[0]['packageId']}.json",
+    ))]
+    assert final["attempt"] == 2 and not final["error"]
+    assert json.loads(final["response"]) == extracted(1)
+    assert summary["assessmentCount"] == summary["lineCount"] == 10
+    assert len(prompts) == 3
+
+
+@pytest.mark.parametrize("duplicate_note", [False, True])
+def test_localized_numbers_and_cited_unpriced_installed_component_preserve_all_evidence(duplicate_note):
+    source = extracted()
+    source["lines"][0]["quantity"] = "2,00"
+    source["lines"][0]["unitCost"] = "300,00"
+    source["lines"][0]["amount"] = "600,00"
+    component = {
+        "lineNumber": 2, "description": "TLS4 APPLICATION SOFTWARE VERBAUTE TEILE",
+        "quantity": "1,00", "unitCost": None, "amount": None, "confidence": 0.3,
+    }
+    source["lines"].append(component)
+    if duplicate_note:
+        source["documentNotes"] = [
+            "Line 2 (TLS4 APPLICATION SOFTWARE VERBAUTE TEILE) has no separate price printed.",
+        ]
+    for number, amount in [(3, "10.00"), (4, "20.00")]:
+        source["lines"].append({
+            "lineNumber": number, "description": f"priced charge {number}",
+            "quantity": "1", "unitCost": amount, "amount": amount, "confidence": 1.0,
+        })
+        source["references"].append({
+            "field": f"lines.{number}", "page": 1, "quote": f"priced charge {number}: {amount}",
+        })
+    source["subtotal"] = source["invoiceTotal"] = "630.00"
+    source["references"].append({
+        "field": "lines.2", "page": 1, "quote": "TLS4 APPLICATION SOFTWARE VERBAUTE TEILE",
+    })
+    raw = json.dumps(source)
+    payload, changes = extraction.normalize_extraction_response(raw)
+    invoice = extraction.ExtractedInvoice.model_validate(payload)
+    assert [line.amount for line in invoice.lines] == [Decimal("600"), Decimal("10"), Decimal("20")]
+    assert [line.line_number for line in invoice.lines] == [1, 2, 3]
+    assert any(ref.field == "lines.2" and ref.quote == "priced charge 3: 10.00"
+               for ref in invoice.references)
+    assert any(ref.field == "lines.3" and ref.quote == "priced charge 4: 20.00"
+               for ref in invoice.references)
+    assert any("TLS4 APPLICATION SOFTWARE" in note for note in invoice.document_notes)
+    assert any(ref.field.startswith("documentNotes.") and "VERBAUTE TEILE" in ref.quote
+               for ref in invoice.references)
+    assert any(change.get("unpricedComponent") and change["financialAmountInvented"] is False
+               for change in changes)
+    assert json.loads(raw) == source
+    assert not extraction.validate_extraction(invoice, 1)
+    if duplicate_note:
+        assert len(invoice.document_notes) == 1
+        assert any(change.get("originalNote") == source["documentNotes"][0] for change in changes)
+
+
+@pytest.mark.parametrize("cited", [False, True])
+def test_unknown_missing_charge_amount_is_never_discarded_or_filled(cited):
+    source = extracted()
+    source["lines"][0]["amount"] = None
+    source["lines"][0]["unitCost"] = None
+    source["lines"][0]["description"] = "VERBAUTE TEILE" if not cited else "Unreadable consulting charge"
+    if cited:
+        source["references"][0]["quote"] = "VERBAUTE TEILE"
+    payload, _ = extraction.normalize_extraction_response(json.dumps(source))
+    with pytest.raises(ValueError):
+        extraction.ExtractedInvoice.model_validate(payload)
+
+
+def test_ambiguous_three_digit_comma_number_requires_reextraction_not_guessing():
+    source = extracted()
+    source["lines"][0]["amount"] = "1,000"
+    payload, _ = extraction.normalize_extraction_response(json.dumps(source))
+    with pytest.raises(ValueError):
+        extraction.ExtractedInvoice.model_validate(payload)
+
+
+@pytest.mark.parametrize("quoted_narration", [False, True])
+def test_missing_note_reference_is_added_only_for_exact_original_pdf_lines(quoted_narration):
+    source = extracted()
+    source["documentNotes"] = [
+        "*** GROSS WEIGHT: 4,10 KG SHIPMENT WITHIN EC - NO PURCHASE TAX - ***",
+        "Approved",
+    ]
+    if quoted_narration:
+        source["documentNotes"] = [
+            'Page 2 text: "GROSS WEIGHT: 4,10 KG SHIPMENT WITHIN EC - NO PURCHASE TAX -" indicates shipment details.',
+            'The invoice says "Approved" and therefore finance approved it.',
+        ]
+    payload, changes = extraction.normalize_extraction_response(
+        json.dumps(source),
+        page_texts=["Invoice page", " GROSS WEIGHT: 4,10 KG\r\n SHIPMENT WITHIN EC\r\n - NO PURCHASE TAX -\r\nNot Approved"],
+    )
+    invoice = extraction.ExtractedInvoice.model_validate(payload)
+    native = [change for change in changes if change.get("evidenceSource") == "EXACT_ORIGINAL_PDF_TEXT"]
+    assert len(native) == 1 and native[0]["page"] == 2 and native[0]["field"] == "documentNotes.1"
+    assert native[0]["quote"] == " GROSS WEIGHT: 4,10 KG\r\n SHIPMENT WITHIN EC\r\n - NO PURCHASE TAX -\r"
+    assert "Missing page evidence for: documentNotes.2." in extraction.validate_extraction(invoice, 2)
+    if quoted_narration:
+        assert invoice.document_notes[0] == native[0]["quote"].strip()
+        assert native[0]["originalNote"] == source["documentNotes"][0]
 
 
 def test_pdf_render_failure_is_audited_without_any_model_calls(monkeypatch):

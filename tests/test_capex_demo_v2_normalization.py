@@ -88,6 +88,42 @@ def test_kimley_missing_values_are_not_zero_placeholders() -> None:
     ) == 10
 
 
+@pytest.mark.parametrize("country", ["CA", "CAN", " Canada "])
+def test_canadian_abbyy_country_is_not_collapsed_to_europe(monkeypatch, country):
+    from autarch.capex import demo_v2_normalization as normalization
+    from autarch.capex.demo_v2_asset_classes import is_eu_invoice
+
+    original_parse = normalization.parse_abbyy_archive
+
+    def parse(*args, **kwargs):
+        return {**original_parse(*args, **kwargs), "country": country, "region": "Europe"}
+
+    monkeypatch.setattr(normalization, "parse_abbyy_archive", parse)
+    package = normalize_abbyy_for_demo_v2(
+        _source("Bruegmann*.zip"), run_id=RUN_ID, created_at_utc=CREATED_AT,
+    )
+    assert package.country_region == "CA"
+    assert not is_eu_invoice(package)
+
+
+def test_regional_asset_class_routing_uses_intake_scope_not_source_extension():
+    from autarch.capex.demo_v2_asset_classes import is_eu_invoice
+
+    package = normalize_abbyy_for_demo_v2(
+        _source("Bruegmann*.zip"), run_id=RUN_ID, created_at_utc=CREATED_AT,
+    )
+    assert not is_eu_invoice(package)
+    assert is_eu_invoice(package.model_copy(update={
+        "country_region": "Europe", "source_references": {"intake:region": "eur"},
+    }))
+    for region in ("US", "CA"):
+        assert not is_eu_invoice(package.model_copy(update={
+            "country_region": region,
+            "source": package.source.model_copy(update={"file_name": "invoice.xlsx"}),
+            "source_references": {"intake:region": "na"},
+        }))
+
+
 def test_jc_target_excludes_unapproved_type_and_mixed_currency() -> None:
     result = normalize_jc_workbook(
         _source("JC2000A07814*.xlsx"),
@@ -106,8 +142,12 @@ def test_jc_target_excludes_unapproved_type_and_mixed_currency() -> None:
     assert result.packages[0].invoice_number == "20294"
     assert result.packages[0].currency == "EUR"
     assert result.packages[0].invoice_total == pytest.approx(
-        16123.79
+        2157
     )
+    package = result.packages[0]
+    line = package.lines[0]
+    assert package.source_references[f"line:{line.line_id}:amountField"] == "LT 2 Amount"
+    assert package.source_references[f"line:{line.line_id}:LT 1 Amount"] == "16123.79"
     assert len(result.excluded_records) == 1
     assert result.excluded_records[0].transaction_type == "OV"
     assert result.excluded_records[0].currency == "DKK"

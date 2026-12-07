@@ -156,6 +156,29 @@ class PotentialReviewTag(DemoV2Model):
     reference_ids: List[NonEmptyString] = Field(default_factory=list)
 
 
+class CanadianCatalogSelection(DemoV2Model):
+    rule_version: Literal["ca-project-catalog-poc-v1"] = "ca-project-catalog-poc-v1"
+    selected_catalog: Optional[Literal["MACS", "CTI"]] = None
+    reason: NonEmptyString
+    evidence: dict[str, str] = Field(default_factory=dict)
+    temporary_assumption: bool = False
+
+    @model_validator(mode="after")
+    def validate_assumption(self) -> "CanadianCatalogSelection":
+        if self.temporary_assumption and self.selected_catalog != "MACS":
+            raise ValueError("The temporary non-EC assumption applies only to MACS.")
+        return self
+
+
+class CanadianTaskCandidate(DemoV2Model):
+    catalog: Literal["MACS", "CTI"]
+    task_code: Optional[NonEmptyString] = None
+    description: Optional[NonEmptyString] = None
+    confidence: float = Field(ge=0, le=1)
+    rationale: NonEmptyString
+    task_master_sha256: Sha256
+
+
 class TaskDetermination(DemoV2Model):
     """Task or EU asset-class classification for one invoice line."""
 
@@ -169,6 +192,8 @@ class TaskDetermination(DemoV2Model):
     suggested_task_code: Optional[NonEmptyString] = None
     suggested_asset_class: Optional[NonEmptyString] = None
     potential_tags: Optional[List[PotentialReviewTag]] = None
+    canadian_catalog_selection: Optional[CanadianCatalogSelection] = None
+    canadian_task_candidates: List[CanadianTaskCandidate] = Field(default_factory=list)
     item_identified: Optional[NonEmptyString] = None
     match_method: TaskMatchMethod
     confidence: float = Field(ge=0.0, le=1.0)
@@ -185,6 +210,15 @@ class TaskDetermination(DemoV2Model):
 
     @model_validator(mode="after")
     def validate_resolution(self) -> "TaskDetermination":
+        if self.canadian_catalog_selection is not None:
+            if self.classification_type != "TASK":
+                raise ValueError("Canadian catalog selection cannot classify an EU asset class.")
+            if self.canadian_catalog_selection.selected_catalog is None and (
+                self.resolution_status != TaskResolutionStatus.REVIEW or self.suggested_task_code is not None
+            ):
+                raise ValueError("An unresolved Canadian catalog requires Review and no selected task.")
+            if self.canadian_task_candidates and self.canadian_catalog_selection.selected_catalog is not None:
+                raise ValueError("Cross-catalog candidates cannot accompany a selected Canadian catalog.")
         if self.resolution_status == TaskResolutionStatus.RESOLVED:
             if (self.suggested_task_code if self.classification_type == "TASK"
                     else self.suggested_asset_class) is None:
@@ -260,6 +294,37 @@ class BudgetCurrencyConversion(DemoV2Model):
         return self
 
 
+class PoDistributionReference(DemoV2Model):
+    country_region: Literal["US", "CA"]
+    source_system: NonEmptyString
+    po_number: NonEmptyString
+    po_line_number: NonEmptyString
+    distribution_number: NonEmptyString
+    project_id: Optional[NonEmptyString] = None
+    site_id: Optional[NonEmptyString] = None
+    task_code: Optional[NonEmptyString] = None
+    business_unit: Optional[NonEmptyString] = None
+    source_file: NonEmptyString
+    source_row: int = Field(ge=1)
+    source_sha256: Sha256
+
+
+class PoDistributionReview(DemoV2Model):
+    status: Literal["MATCHED", "REVIEW", "NOT_APPLICABLE"]
+    reason: NonEmptyString
+    candidates: List[PoDistributionReference] = Field(default_factory=list)
+    selected: Optional[PoDistributionReference] = None
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> "PoDistributionReview":
+        if self.status == "MATCHED":
+            if self.selected is None or self.selected not in self.candidates:
+                raise ValueError("Matched PO distribution must be one of the recorded candidates.")
+        elif self.selected is not None:
+            raise ValueError("Unresolved PO distribution cannot have a selected allocation.")
+        return self
+
+
 class CapitalizationAssessment(DemoV2Model):
     """Deterministic capitalization result for one invoice line."""
 
@@ -285,6 +350,7 @@ class CapitalizationAssessment(DemoV2Model):
     category_suggestion: Optional[NonEmptyString] = None
     bundling_disposition: BundlingDisposition
     bundle_group_id: Optional[NonEmptyString] = None
+    po_distribution_review: Optional[PoDistributionReview] = None
     missing_inputs: List[NonEmptyString] = Field(default_factory=list)
     review_reasons: List[NonEmptyString] = Field(default_factory=list)
     rationale: NonEmptyString
@@ -354,8 +420,8 @@ class BundleCandidateMember(DemoV2Model):
     package_id: NonEmptyString
     invoice_id: NonEmptyString
     line_id: NonEmptyString
-    quantity: float = Field(gt=0.0)
-    unit_cost: float = Field(ge=0.0)
+    quantity: Optional[float] = Field(default=None, gt=0.0)
+    unit_cost: Optional[float] = Field(default=None, ge=0.0)
     line_amount: float = Field(ge=0.0)
 
 
